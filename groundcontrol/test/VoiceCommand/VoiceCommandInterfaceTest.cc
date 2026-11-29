@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Commands/Commands.h"
 #include "Commands/VoiceCommandFactory.h"
 #include "Commands/VoiceCommandInterface.h"
 #include "DeterministicMatcher.h"
@@ -20,6 +21,20 @@ public:
     bool execute(Vehicle* vehicle) override { return vehicle != nullptr; }
 
     bool checkPostCondition(Vehicle* vehicle) const override { return vehicle != nullptr; }
+};
+
+class AckProbeCommand final : public Command
+{
+public:
+    AckProbeCommand() : Command(MissionIntent{}) {}
+
+    using Command::guidedChangeAckCommand;
+
+    bool checkPreCondition(Vehicle*) const override { return false; }
+
+    bool execute(Vehicle*) override { return false; }
+
+    bool checkPostCondition(Vehicle*) const override { return false; }
 };
 
 }  // namespace
@@ -131,6 +146,15 @@ void VoiceCommandInterfaceTest::_testJustInTimePreconditions()
          .parameters = {{QStringLiteral("direction"), QStringLiteral("forward")}, {QStringLiteral("distance"), 5.0}}});
     QVERIFY(!move->checkPreCondition(vehicle()));
     QVERIFY(!move->execute(vehicle()));
+}
+
+void VoiceCommandInterfaceTest::_testGuidedChangeAckSelection()
+{
+    QCOMPARE(AckProbeCommand::guidedChangeAckCommand(nullptr), MAV_CMD_ENUM_END);
+    QCOMPARE(AckProbeCommand::guidedChangeAckCommand(vehicle()), MAV_CMD_DO_REPOSITION);
+
+    Vehicle apmVehicle(MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_TYPE_QUADROTOR);
+    QCOMPARE(AckProbeCommand::guidedChangeAckCommand(&apmVehicle), MAV_CMD_ENUM_END);
 }
 
 void VoiceCommandInterfaceTest::_testAltitude()

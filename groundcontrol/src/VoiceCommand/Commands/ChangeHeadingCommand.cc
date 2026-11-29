@@ -3,7 +3,6 @@
 #include <cmath>
 
 #include "Fact.h"
-#include "FirmwarePlugin.h"
 #include "Vehicle.h"
 
 ChangeHeadingCommand::ChangeHeadingCommand(const MissionIntent& intent) : Command(intent) {}
@@ -21,7 +20,7 @@ bool ChangeHeadingCommand::execute(Vehicle* vehicle)
     }
 
     _target = _intent.parameters.value(QStringLiteral("heading")).toDouble();
-    const MAV_CMD ackCommand = vehicle->firmwarePlugin()->guidedModeChangeHeadingAckCommand();
+    const MAV_CMD ackCommand = guidedChangeAckCommand(vehicle);
     if (ackCommand != MAV_CMD_ENUM_END && vehicle->isMavCommandPending(vehicle->defaultComponentId(), ackCommand)) {
         return false;
     }

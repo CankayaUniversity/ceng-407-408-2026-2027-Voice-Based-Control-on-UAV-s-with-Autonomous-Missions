@@ -19,6 +19,7 @@ protected:
     bool guided(Vehicle* vehicle) const;
     bool dispatchedTo(Vehicle* vehicle) const;
     void dispatched(Vehicle* vehicle);
+    static MAV_CMD guidedChangeAckCommand(Vehicle* vehicle);
     void watchForAck(Vehicle* vehicle, MAV_CMD command);
     bool acknowledgedBy(Vehicle* vehicle) const;
 

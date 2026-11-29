@@ -1,5 +1,6 @@
 #include "Commands.h"
 
+#include "PX4FirmwarePlugin.h"
 #include "Vehicle.h"
 #include "VehicleLinkManager.h"
 #include "VehicleSupports.h"
@@ -29,6 +30,14 @@ void Command::dispatched(Vehicle* vehicle)
 {
     _vehicle = vehicle;
     _dispatched = true;
+}
+
+MAV_CMD Command::guidedChangeAckCommand(Vehicle* vehicle)
+{
+    // PX4 sends DO_REPOSITION for guided altitude and heading changes. Other
+    // plugins use different messages, so their completion is telemetry-only.
+    return vehicle && qobject_cast<PX4FirmwarePlugin*>(vehicle->firmwarePlugin()) ? MAV_CMD_DO_REPOSITION
+                                                                                  : MAV_CMD_ENUM_END;
 }
 
 void Command::watchForAck(Vehicle* vehicle, MAV_CMD command)

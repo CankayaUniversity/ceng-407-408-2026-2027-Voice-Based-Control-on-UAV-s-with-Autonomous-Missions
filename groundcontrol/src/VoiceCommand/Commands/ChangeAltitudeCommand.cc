@@ -3,7 +3,6 @@
 #include <cmath>
 
 #include "Fact.h"
-#include "FirmwarePlugin.h"
 #include "Vehicle.h"
 
 ChangeAltitudeCommand::ChangeAltitudeCommand(const MissionIntent& intent) : Command(intent) {}
@@ -25,8 +24,7 @@ bool ChangeAltitudeCommand::execute(Vehicle* vehicle)
     _target = _intent.parameters.value(QStringLiteral("altitude")).toDouble();
 
     const double difference = _target - vehicle->altitudeRelative()->rawValue().toDouble();
-    const MAV_CMD ackCommand =
-        std::abs(difference) > 0.5 ? vehicle->firmwarePlugin()->guidedModeChangeAltitudeAckCommand() : MAV_CMD_ENUM_END;
+    const MAV_CMD ackCommand = std::abs(difference) > 0.5 ? guidedChangeAckCommand(vehicle) : MAV_CMD_ENUM_END;
     if (ackCommand != MAV_CMD_ENUM_END && vehicle->isMavCommandPending(vehicle->defaultComponentId(), ackCommand)) {
         return false;
     }
