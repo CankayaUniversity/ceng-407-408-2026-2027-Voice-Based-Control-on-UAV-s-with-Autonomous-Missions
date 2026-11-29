@@ -1,0 +1,68 @@
+name: Sync Project Plan Wiki
+
+on:
+  issues:
+    types:
+      - opened
+      - edited
+      - deleted
+      - closed
+      - reopened
+      - assigned
+      - unassigned
+      - labeled
+      - unlabeled
+      - milestoned
+      - demilestoned
+  milestone:
+    types:
+      - created
+      - edited
+      - closed
+      - opened
+      - deleted
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: read
+
+concurrency:
+  group: sync-project-plan-wiki
+  cancel-in-progress: true
+
+jobs:
+  update-wiki:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout Wiki repository
+        run: |
+          git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" wiki-repo
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate Project-Plan.md from Issues & Milestones
+        run: |
+          python3 Scripts/generate_project_plan.py \
+            --repo "${GITHUB_REPOSITORY}" \
+            --output "wiki-repo/Project-Plan.md"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Commit and push Wiki update
+        working-directory: wiki-repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Project-Plan.md
+          if git diff --cached --quiet; then
+            echo "No changes to Project-Plan.md; skipping push."
+            exit 0
+          fi
+          git commit -m "docs(wiki): auto-update Project Plan from GitHub issues"
+          git push origin HEAD
