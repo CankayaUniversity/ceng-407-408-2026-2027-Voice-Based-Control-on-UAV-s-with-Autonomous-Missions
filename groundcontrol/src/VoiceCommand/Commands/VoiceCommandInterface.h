@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QtCore/QString>
+#include <QtCore/QtGlobal>
 #include <memory>
 
 #include "../MissionIntent.h"
@@ -13,10 +15,16 @@ class Vehicle;
 class VoiceCommandInterface
 {
 public:
+    /// Virtual destructor so concrete command subclasses clean up safely when released by the queue.
     virtual ~VoiceCommandInterface() = default;
 
-    virtual bool checkPreCondition(Vehicle* vehicle) const = 0;
+    /// Evaluates just-in-time vehicle pre-conditions; optionally populates reason when returning false.
+    virtual bool checkPreCondition(Vehicle* vehicle, QString* reason = nullptr) const = 0;
+
+    /// Dispatches the command to the vehicle; returns true if transmission started (not completion).
     virtual bool execute(Vehicle* vehicle) = 0;
+
+    /// Verifies that the autopilot accepted the command and transitioned into the expected state or mode.
     virtual bool checkPostCondition(Vehicle* vehicle) const = 0;
 
     /// Physical completion is separate from the initial state-transition post-condition.
@@ -24,6 +32,9 @@ public:
 
     /// A command can fail after dispatch (for example, a rejected ACK or a stopped setpoint stream).
     virtual bool isFailed(Vehicle*) const { return false; }
+
+    /// Explicitly halts or cancels an in-flight maneuver when a sequence is aborted or cancelled.
+    virtual void cancel(Vehicle* vehicle) { Q_UNUSED(vehicle); }
 };
 
 /// Returns nullptr for unsupported actions or missing/invalid parameters.
