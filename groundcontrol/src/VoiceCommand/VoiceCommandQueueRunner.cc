@@ -149,7 +149,7 @@ void VoiceCommandQueueRunner::_startNext()
     _postConditionTimer.start();
     _completionTimer.start();
     _pollTimer.start();
-    
+
     _evaluate();
 }
 
@@ -245,7 +245,8 @@ void VoiceCommandQueueRunner::_fail(const QString& message)
     emit sequenceFailed(index, message);
 }
 
-bool VoiceCommandQueueRunner::_isCommandsFinished() {
+bool VoiceCommandQueueRunner::_isCommandsFinished()
+{
     if (_index + 1 >= _intents.size()) {
         _clear(false);
 
