@@ -85,6 +85,7 @@ bool MoveCommand::checkPreCondition(Vehicle* vehicle) const
         !vehicle->coordinate().isValid() || !vehicle->heading()->rawValue().isValid()) {
         return false;
     }
+
     const double speed = moveSpeed(vehicle);
 
     return !offboardMode(vehicle).isEmpty() && std::isfinite(vehicle->heading()->rawValue().toDouble()) &&
@@ -93,73 +94,103 @@ bool MoveCommand::checkPreCondition(Vehicle* vehicle) const
 
 bool MoveCommand::execute(Vehicle* vehicle)
 {
-    if (_dispatched || !checkPreCondition(vehicle))
+    if (_dispatched || !checkPreCondition(vehicle)) {
         return false;
+    }
+
     const QString direction = _intent.parameters.value(VoiceCommandParam::direction()).toString();
     double azimuth = 0.0;
-    if (direction == QStringLiteral("north"))
+
+    if (direction == QStringLiteral("north")) {
         azimuth = 0.0;
-    else if (direction == QStringLiteral("east"))
+    } else if (direction == QStringLiteral("east")) {
         azimuth = 90.0;
-    else if (direction == QStringLiteral("south"))
+    } else if (direction == QStringLiteral("south")) {
         azimuth = 180.0;
-    else if (direction == QStringLiteral("west"))
+    } else if (direction == QStringLiteral("west")) {
         azimuth = 270.0;
-    else {
+    } else {
         azimuth = vehicle->heading()->rawValue().toDouble();
-        if (direction == QStringLiteral("right"))
+        if (direction == QStringLiteral("right")) {
             azimuth += 90.0;
-        else if (direction == QStringLiteral("backward"))
+        } else if (direction == QStringLiteral("backward")) {
             azimuth += 180.0;
-        else if (direction == QStringLiteral("left"))
+        } else if (direction == QStringLiteral("left")) {
             azimuth -= 90.0;
+        }
     }
+
     _north = std::cos(qDegreesToRadians(azimuth));
     _east = std::sin(qDegreesToRadians(azimuth));
     _start = vehicle->coordinate();
     _distance = _intent.parameters.value(VoiceCommandParam::distance()).toDouble();
     _speed = moveSpeed(vehicle);
     _mode = offboardMode(vehicle);
+
     dispatched(vehicle);
+
     QObject::connect(&_timer, &QTimer::timeout, &_timer, [this]() { update(); });
     _timer.setInterval(100);  // PX4 requires >2 Hz setpoints before and during Offboard.
     _elapsed.start();
+
     if (!sendVelocity(_speed)) {
         stop();
         return false;
     }
+
     _timer.start();
+
     return true;
 }
 
 bool MoveCommand::checkPostCondition(Vehicle* vehicle) const
 {
+    return dispatchedTo(vehicle) && (_complete || (_modeRequested && vehicle->flightMode() == _mode));
+}
+
+bool MoveCommand::isCompleted(Vehicle* vehicle) const
+{
     return dispatchedTo(vehicle) && _complete;
+}
+
+bool MoveCommand::isFailed(Vehicle* vehicle) const
+{
+    return vehicle && _dispatched && _vehicle == vehicle && _failed;
 }
 
 QString MoveCommand::offboardMode(Vehicle* vehicle)
 {
     for (const QString& mode : vehicle->flightModes()) {
-        if (mode.compare(QStringLiteral("Offboard"), Qt::CaseInsensitive) == 0)
+        if (mode.compare(QStringLiteral("Offboard"), Qt::CaseInsensitive) == 0) {
             return mode;
+        }
     }
+
     return {};
 }
 
 bool MoveCommand::sendVelocity(double speed)
 {
-    if (!_vehicle || !available(_vehicle))
+    if (!_vehicle || !available(_vehicle)) {
         return false;
+    }
+
     const auto link = _vehicle->vehicleLinkManager()->primaryLink().lock();
-    if (!link)
+
+    if (!link) {
         return false;
+    }
+
     mavlink_message_t message{};
+
     // Ignore position, acceleration and yaw; velocity is in earth-fixed NED.
     constexpr uint16_t velocityOnlyMask = 0x0DC7;
+
     mavlink_msg_set_position_target_local_ned_pack_chan(
         MAVLinkProtocol::instance()->getSystemId(), MAVLinkProtocol::getComponentId(), link->mavlinkChannel(), &message,
         0, _vehicle->id(), _vehicle->defaultComponentId(), MAV_FRAME_LOCAL_NED, velocityOnlyMask, 0, 0, 0,
         static_cast<float>(speed * _north), static_cast<float>(speed * _east), 0, 0, 0, 0, 0, 0);
+
     return _vehicle->sendMessageOnLinkThreadSafe(link.get(), message);
 }
 
@@ -167,14 +198,16 @@ void MoveCommand::update()
 {
     // Independent safety limit in case the caller fails to release a timed-out command.
     if (!_vehicle || !available(_vehicle) || !_vehicle->armed() || !_vehicle->flying() || _elapsed.elapsed() >= 30000) {
-        stop();
+        fail();
         return;
     }
+
     const QGeoCoordinate position = _vehicle->coordinate();
     if (!position.isValid()) {
-        stop();
+        fail();
         return;
     }
+
     double commandedSpeed = _speed;
     if (_modeRequested && _vehicle->flightMode() == _mode) {
         if (!_offboardActive) {
@@ -192,32 +225,45 @@ void MoveCommand::update()
             stop();
             return;
         }
+
         // Ramp down linearly over the last ~1s of travel to reduce overshoot without stalling.
         commandedSpeed = std::min(_speed, std::max(0.5, remaining));
     } else if (_offboardActive) {
-        stop();
+        fail();
         return;
     }
+
     if (!sendVelocity(commandedSpeed)) {
-        stop();
+        fail();
         return;
     }
+
     // Prime the Offboard stream for at least a second before switching modes.
     if (!_modeRequested && _elapsed.elapsed() >= 1100) {
         _modeRequested = true;
         _vehicle->setFlightMode(_mode);
     }
-    if (_modeRequested && !_offboardActive && _elapsed.elapsed() >= 4000)
-        stop();
+
+    if (_modeRequested && !_offboardActive && _elapsed.elapsed() >= 4000) {
+        fail();
+    }
+}
+
+void MoveCommand::fail()
+{
+    _failed = true;
+    stop();
 }
 
 void MoveCommand::stop()
 {
     _timer.stop();
+
     if (_vehicle && _modeRequested && _vehicle->flightMode() == _mode) {
         (void) sendVelocity(0.0);
         _vehicle->pauseVehicle();
     }
+
     _modeRequested = false;
     _offboardActive = false;
 }

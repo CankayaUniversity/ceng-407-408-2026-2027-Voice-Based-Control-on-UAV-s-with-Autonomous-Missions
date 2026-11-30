@@ -17,6 +17,8 @@ public:
     bool checkPreCondition(Vehicle* vehicle) const override;
     bool execute(Vehicle* vehicle) override;
     bool checkPostCondition(Vehicle* vehicle) const override;
+    bool isCompleted(Vehicle* vehicle) const override;
+    bool isFailed(Vehicle* vehicle) const override;
 
 private:
     static QString offboardMode(Vehicle* vehicle);
@@ -26,6 +28,7 @@ private:
     bool sendVelocity(double speed);
     void update();
     void stop();
+    void fail();
 
     QTimer _timer;
     QElapsedTimer _elapsed;
@@ -38,4 +41,5 @@ private:
     bool _modeRequested = false;
     bool _offboardActive = false;
     bool _complete = false;
+    bool _failed = false;
 };
