@@ -4,6 +4,7 @@
 #include <limits>
 
 #include "Fact.h"
+#include "FirmwarePlugin.h"
 #include "FlyViewSettings.h"
 #include "SettingsManager.h"
 #include "Vehicle.h"
@@ -73,7 +74,13 @@ bool TakeoffCommand::execute(Vehicle* vehicle)
         return false;
     }
 
+    if (vehicle->isMavCommandPending(vehicle->defaultComponentId(), MAV_CMD_NAV_TAKEOFF)) {
+        return false;
+    }
+
+    _initialFlightMode = vehicle->flightMode();
     dispatched(vehicle);
+    watchForAck(vehicle, MAV_CMD_NAV_TAKEOFF);
     vehicle->guidedModeTakeoff(_targetAltitude);
 
     return true;
@@ -81,7 +88,13 @@ bool TakeoffCommand::execute(Vehicle* vehicle)
 
 bool TakeoffCommand::checkPostCondition(Vehicle* vehicle) const
 {
-    return dispatchedTo(vehicle) && vehicle->flying();
+    if (!dispatchedTo(vehicle)) {
+        return false;
+    }
+
+    const QString takeoffMode = vehicle->firmwarePlugin()->takeOffFlightMode();
+    return vehicle->flying() || acknowledgedBy(vehicle) ||
+           (!takeoffMode.isEmpty() && _initialFlightMode != takeoffMode && vehicle->flightMode() == takeoffMode);
 }
 
 bool TakeoffCommand::isCompleted(Vehicle* vehicle) const

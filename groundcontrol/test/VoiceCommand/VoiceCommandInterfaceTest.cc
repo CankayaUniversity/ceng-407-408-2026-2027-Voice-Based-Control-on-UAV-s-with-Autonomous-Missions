@@ -339,6 +339,23 @@ void VoiceCommandInterfaceTest::_testRejectedHeadingAck()
     QVERIFY(!heading->checkPostCondition(vehicle()));
 }
 
+void VoiceCommandInterfaceTest::_testTakeoffAckBeforeClimb()
+{
+    auto arm = makeVoiceCommand(makeIntent(VoiceCommandAction::Arm));
+    QVERIFY(arm->execute(vehicle()));
+    QTRY_VERIFY_WITH_TIMEOUT(arm->checkPostCondition(vehicle()), 5000);
+    vehicle()->altitudeAMSL()->setRawValue(100.0);
+    auto takeoff = makeVoiceCommand(makeIntent(VoiceCommandAction::Takeoff));
+    QVERIFY(takeoff->execute(vehicle()));
+    QVERIFY(!takeoff->isCompleted(vehicle()));
+    Vehicle* currentVehicle = vehicle();
+    emit currentVehicle->mavCommandResult(currentVehicle->id(), currentVehicle->defaultComponentId(),
+                                          MAV_CMD_NAV_TAKEOFF, MAV_RESULT_ACCEPTED,
+                                          Vehicle::MavCmdResultCommandResultOnly);
+    QVERIFY(takeoff->checkPostCondition(vehicle()));
+    QVERIFY(!takeoff->isCompleted(vehicle()));  // The ACK initiates takeoff; altitude is still pending.
+}
+
 void VoiceCommandInterfaceTest::_testFlightModeActions()
 {
     auto arm = makeVoiceCommand(makeIntent(VoiceCommandAction::Arm));

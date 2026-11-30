@@ -24,6 +24,9 @@ public:
     /// Dispatches the command to the vehicle; returns true if transmission started (not completion).
     virtual bool execute(Vehicle* vehicle) = 0;
 
+    /// Commands without a state-transition post-condition succeed as soon as dispatch succeeds.
+    virtual bool hasPostCondition() const { return true; }
+
     /// Verifies that the autopilot accepted the command and transitioned into the expected state or mode.
     virtual bool checkPostCondition(Vehicle* vehicle) const = 0;
 

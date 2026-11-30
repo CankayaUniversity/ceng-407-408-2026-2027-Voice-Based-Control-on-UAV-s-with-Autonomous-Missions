@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QList>
+#include <QtCore/QMetaObject>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
@@ -66,6 +68,7 @@ private:
 
     /// Returns true if the pinned vehicle still exists and remains the active vehicle.
     bool _vehicleAvailable() const;
+    void _disconnectTelemetry();
 
     /// Resets queue state and timers; if cancelActiveCommand is true, invokes cancel() on the active command first.
     void _clear(bool cancelActiveCommand = false);
@@ -94,6 +97,12 @@ private:
     /// Single-shot watchdog bounding total physical maneuver duration before timing out.
     QTimer _completionTimer;
 
+    // Post condition timeout check timer
+    QElapsedTimer _postConditionElapsed;
+    
+    // List that consist active telemetry listening connections while needed
+    QList<QMetaObject::Connection> _telemetryConnections;
+    
     /// Zero-based index of the currently executing step inside _intents.
     int _index = 0;
 

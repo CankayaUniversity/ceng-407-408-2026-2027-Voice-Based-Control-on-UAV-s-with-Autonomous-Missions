@@ -9,9 +9,11 @@ class VoiceCommandQueueRunnerTest : public VehicleTest
 private slots:
     void init() override;
     void _testOrderedHandoff();
+    void _testNoPostConditionResolvesOnDispatch();
     void _testJustInTimePreConditionFailure();
     void _testPostConditionTimeout();
     void _testCompletionTimeout();
+    void _testCompletionTimeoutStartsAfterTransition();
     void _testAsynchronousFailure();
     void _testCompletedPostConditionStopsWatchdog();
     void _testCancelStopsSequence();

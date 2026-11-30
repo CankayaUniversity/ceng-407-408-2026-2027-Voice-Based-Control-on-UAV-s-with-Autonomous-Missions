@@ -28,6 +28,9 @@ public:
     void cancel(Vehicle* vehicle) override;
 
 private:
+    // Keeps initial flight mode before takeoff command executed
+    QString _initialFlightMode;
+
     /// Relative takeoff altitude (meters) requested by intent or vehicle minimum default.
     double _targetAltitude = 0.0;
 
