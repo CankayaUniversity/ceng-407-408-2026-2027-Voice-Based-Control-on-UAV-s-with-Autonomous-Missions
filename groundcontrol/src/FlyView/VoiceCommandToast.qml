@@ -11,22 +11,22 @@ Item {
 
     property string _message: ""
     property bool _isWarning: false
-    property bool _shown: false
+    property bool _active: false
+    property int _displayDurationMs: 3200
+    property real _progress: 1.0
+    property real _slideOffset: -12
+
+    readonly property color _accentColor: _isWarning ? qgcPal.colorRed : qgcPal.colorGreen
 
     anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
     anchors.top: parent ? parent.top : undefined
-    anchors.topMargin: ScreenTools.defaultFontPixelHeight * 4
+    anchors.topMargin: ScreenTools.defaultFontPixelHeight * 1.25
     z: QGroundControl.zOrderTopMost
-    width: Math.min(parent ? parent.width - ScreenTools.defaultFontPixelWidth * 4 : ScreenTools.defaultFontPixelWidth * 48,
-                    Math.max(ScreenTools.defaultFontPixelWidth * 24,
-                             toastLabel.implicitWidth + ScreenTools.defaultFontPixelWidth * 3.5))
+    width: Math.min(parent ? parent.width - ScreenTools.defaultFontPixelWidth * 4 : ScreenTools.defaultFontPixelWidth * 44,
+                    Math.max(ScreenTools.defaultFontPixelWidth * 20,
+                             toastLabel.implicitWidth + ScreenTools.defaultFontPixelWidth * 7.5))
     height: toastCard.height
-    visible: opacity > 0
-    opacity: _shown ? 1.0 : 0.0
-
-    Behavior on opacity {
-        NumberAnimation { duration: 180 }
-    }
+    visible: _active
 
     QGCPalette { id: qgcPal; colorGroupEnabled: true }
 
@@ -34,11 +34,101 @@ Item {
         if (!message || message.length === 0) {
             return
         }
+        lifecycleAnim.stop()
+        dismissAnim.stop()
+
         _message = message
         _isWarning = isWarning
-        _shown = true
-        hideTimer.interval = isWarning ? 5000 : 4000
-        hideTimer.restart()
+        _displayDurationMs = isWarning ? 4500 : 3200
+        _progress = 1.0
+        opacity = 0.0
+        _slideOffset = -12
+        _active = true
+        lifecycleAnim.restart()
+    }
+
+    function dismiss() {
+        if (!_active || dismissAnim.running) {
+            return
+        }
+        lifecycleAnim.stop()
+        dismissAnim.restart()
+    }
+
+    SequentialAnimation {
+        id: lifecycleAnim
+
+        ParallelAnimation {
+            NumberAnimation {
+                target: root
+                property: "opacity"
+                to: 1.0
+                duration: 180
+                easing.type: Easing.OutCubic
+            }
+            NumberAnimation {
+                target: root
+                property: "_slideOffset"
+                to: 0
+                duration: 180
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        NumberAnimation {
+            target: root
+            property: "_progress"
+            from: 1.0
+            to: 0.0
+            duration: root._displayDurationMs
+            easing.type: Easing.Linear
+        }
+
+        ParallelAnimation {
+            NumberAnimation {
+                target: root
+                property: "opacity"
+                to: 0.0
+                duration: 200
+                easing.type: Easing.InCubic
+            }
+            NumberAnimation {
+                target: root
+                property: "_slideOffset"
+                to: -10
+                duration: 200
+                easing.type: Easing.InCubic
+            }
+        }
+
+        ScriptAction {
+            script: root._active = false
+        }
+    }
+
+    SequentialAnimation {
+        id: dismissAnim
+
+        ParallelAnimation {
+            NumberAnimation {
+                target: root
+                property: "opacity"
+                to: 0.0
+                duration: 140
+                easing.type: Easing.InCubic
+            }
+            NumberAnimation {
+                target: root
+                property: "_slideOffset"
+                to: -10
+                duration: 140
+                easing.type: Easing.InCubic
+            }
+        }
+
+        ScriptAction {
+            script: root._active = false
+        }
     }
 
     Connections {
@@ -53,31 +143,32 @@ Item {
         }
     }
 
-    Timer {
-        id: hideTimer
-        repeat: false
-        onTriggered: root._shown = false
+    // Soft drop shadow
+    Rectangle {
+        x: toastCard.x
+        y: toastCard.y + 2
+        width: toastCard.width
+        height: toastCard.height
+        radius: toastCard.radius
+        color: Qt.rgba(0, 0, 0, 0.28)
     }
 
     Rectangle {
         id: toastCard
 
-        readonly property color accentColor: root._isWarning ? qgcPal.colorRed : qgcPal.colorGreen
-
+        y: root._slideOffset
         width: parent.width
-        height: toastRow.implicitHeight + ScreenTools.defaultFontPixelHeight * 1.1
-        radius: ScreenTools.defaultFontPixelWidth * 0.45
-        color: qgcPal.windowShade
-        border.color: accentColor
-        border.width: 1.5
+        height: toastRow.implicitHeight + ScreenTools.defaultFontPixelHeight * 1.15
+        radius: ScreenTools.defaultFontPixelWidth * 0.7
+        color: Qt.rgba(qgcPal.window.r, qgcPal.window.g, qgcPal.window.b, 0.94)
+        border.color: Qt.rgba(root._accentColor.r, root._accentColor.g, root._accentColor.b, 0.48)
+        border.width: 1
         clip: true
 
-        Rectangle {
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            width: ScreenTools.defaultFontPixelWidth * 0.45
-            color: toastCard.accentColor
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.dismiss()
         }
 
         RowLayout {
@@ -85,9 +176,32 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: ScreenTools.defaultFontPixelWidth * 1.2
-            anchors.rightMargin: ScreenTools.defaultFontPixelWidth * 1.0
+            anchors.leftMargin: ScreenTools.defaultFontPixelWidth * 0.9
+            anchors.rightMargin: ScreenTools.defaultFontPixelWidth * 0.75
             spacing: ScreenTools.defaultFontPixelWidth * 0.75
+
+            // Status icon badge
+            Rectangle {
+                implicitWidth: ScreenTools.defaultFontPixelHeight * 1.65
+                implicitHeight: implicitWidth
+                radius: implicitWidth / 2
+                color: Qt.rgba(root._accentColor.r, root._accentColor.g, root._accentColor.b, 0.18)
+
+                QGCColoredImage {
+                    anchors.centerIn: parent
+                    width: parent.width * 0.56
+                    height: width
+                    source: root._isWarning
+                            ? "qrc:/InstrumentValueIcons/exclamation-solid.svg"
+                            : "qrc:/InstrumentValueIcons/checkmark.svg"
+                    color: root._accentColor
+                    sourceSize.width: width
+                    sourceSize.height: height
+                    fillMode: Image.PreserveAspectFit
+                    mipmap: true
+                    smooth: true
+                }
+            }
 
             QGCLabel {
                 id: toastLabel
@@ -96,17 +210,49 @@ Item {
                 text: root._message
                 wrapMode: Text.Wrap
                 color: qgcPal.text
-                font.bold: true
+                font.weight: Font.Medium
+            }
+
+            // Manual dismiss button
+            Rectangle {
+                implicitWidth: ScreenTools.defaultFontPixelHeight * 1.45
+                implicitHeight: implicitWidth
+                radius: implicitWidth / 2
+                color: closeMouse.containsMouse
+                       ? Qt.rgba(qgcPal.text.r, qgcPal.text.g, qgcPal.text.b, 0.14)
+                       : "transparent"
+
+                QGCColoredImage {
+                    anchors.centerIn: parent
+                    width: parent.width * 0.52
+                    height: width
+                    source: "qrc:/InstrumentValueIcons/close.svg"
+                    color: closeMouse.containsMouse ? qgcPal.text : qgcPal.colorGrey
+                    sourceSize.width: width
+                    sourceSize.height: height
+                    fillMode: Image.PreserveAspectFit
+                    mipmap: true
+                    smooth: true
+                }
+
+                MouseArea {
+                    id: closeMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.dismiss()
+                }
             }
         }
 
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: {
-                hideTimer.stop()
-                root._shown = false
-            }
+        // Auto-dismiss countdown progress bar
+        Rectangle {
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            height: 2.5
+            width: parent.width * root._progress
+            color: root._accentColor
+            opacity: 0.85
         }
     }
 }
