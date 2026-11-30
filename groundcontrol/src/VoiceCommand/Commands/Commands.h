@@ -17,8 +17,9 @@ public:
     explicit Command(const MissionIntent& intent) : _intent(intent) {}
 
     ~Command() override;
-    
+
     virtual bool hasValidParameters() const { return true; }
+
     bool isFailed(Vehicle* vehicle) const override;
 
 protected:

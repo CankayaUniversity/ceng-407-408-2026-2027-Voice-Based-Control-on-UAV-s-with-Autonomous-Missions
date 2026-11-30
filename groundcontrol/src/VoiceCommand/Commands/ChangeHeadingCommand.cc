@@ -30,7 +30,7 @@ bool ChangeHeadingCommand::execute(Vehicle* vehicle)
     }
 
     _target = _intent.parameters.value(VoiceCommandParam::heading()).toDouble();
-    
+
     const MAV_CMD ackCommand = guidedChangeAckCommand(vehicle);
     if (ackCommand != MAV_CMD_ENUM_END && vehicle->isMavCommandPending(vehicle->defaultComponentId(), ackCommand)) {
         return false;

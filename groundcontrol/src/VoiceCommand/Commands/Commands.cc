@@ -5,8 +5,8 @@
 #include <limits>
 
 #include "MultiVehicleManager.h"
-#include "ParameterManager.h"
 #include "PX4FirmwarePlugin.h"
+#include "ParameterManager.h"
 #include "Vehicle.h"
 #include "VehicleLinkManager.h"
 #include "VehicleSupports.h"
