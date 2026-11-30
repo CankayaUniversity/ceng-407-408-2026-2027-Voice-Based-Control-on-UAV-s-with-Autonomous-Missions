@@ -119,9 +119,9 @@ void VoiceCommandQueueRunner::_startNext()
     if (!_command->hasPostCondition()) {
         _command.reset();
         ++_index;
-        const quint64 generation = _generation;
-        QTimer::singleShot(0, this, [this, generation]() {
-            if (_running && generation == _generation) {
+        const quint64 hasPostConditionGeneration = _generation;
+        QTimer::singleShot(0, this, [this, hasPostConditionGeneration]() {
+            if (_running && hasPostConditionGeneration == _generation) {
                 _startNext();
             }
         });
