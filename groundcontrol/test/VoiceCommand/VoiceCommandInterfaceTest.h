@@ -12,7 +12,10 @@ private slots:
     void _testFutureActionRegistration();
     void _testArmDisarmTransition();
     void _testJustInTimePreconditions();
+    void _testGuidedChangeAckSelection();
     void _testAltitude();
+    void _testRejectedAltitudeAck();
     void _testHeadingAndMove();
+    void _testRejectedHeadingAck();
     void _testFlightModeActions();
 };
