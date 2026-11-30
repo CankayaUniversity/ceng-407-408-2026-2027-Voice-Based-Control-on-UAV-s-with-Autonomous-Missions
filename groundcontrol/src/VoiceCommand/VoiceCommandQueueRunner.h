@@ -43,6 +43,9 @@ signals:
     /// Emitted immediately before evaluating pre-conditions and executing the step at index.
     void stepStarted(int index);
 
+    /// Emitted once the step at index has satisfied both its post-condition and completion check.
+    void stepCompleted(int index);
+
     /// Emitted once all queued steps satisfy their post-conditions and completion checks.
     void sequenceFinished();
 

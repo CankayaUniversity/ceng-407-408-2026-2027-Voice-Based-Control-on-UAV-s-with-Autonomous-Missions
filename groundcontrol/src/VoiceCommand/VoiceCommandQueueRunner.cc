@@ -187,9 +187,16 @@ void VoiceCommandQueueRunner::_evaluate()
         return;
     }
 
+    const int completedIndex = _index;
+    const quint64 generation = _generation;
     _pollTimer.stop();
     _completionTimer.stop();
     _command.reset();
+
+    emit stepCompleted(completedIndex);
+    if (!_running || generation != _generation) {
+        return;
+    }
 
     // Checks commands in list finished
     if (_isCommandsFinished()) {
@@ -198,8 +205,6 @@ void VoiceCommandQueueRunner::_evaluate()
 
     // Starts next command in list
     ++_index;
-    const quint64 generation = _generation;
-
     QTimer::singleShot(0, this, [this, generation]() {
         if (_running && generation == _generation) {
             _startNext();
