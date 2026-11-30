@@ -32,10 +32,26 @@ bool TakeoffCommand::hasValidParameters() const
                                                  std::isfinite(maxAltitude) ? maxAltitude : 120.0);
 }
 
-bool TakeoffCommand::checkPreCondition(Vehicle* vehicle) const
+bool TakeoffCommand::checkPreCondition(Vehicle* vehicle, QString* reason) const
 {
-    return guided(vehicle) && vehicle->armed() && !vehicle->flying() && vehicle->altitudeAMSL()->rawValue().isValid() &&
-           std::isfinite(vehicle->altitudeAMSL()->rawValue().toDouble());
+    if (!checkGuided(vehicle, reason)) {
+        return false;
+    }
+
+    if (!vehicle->armed()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is not armed"));
+    }
+
+    if (vehicle->flying()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is already flying"));
+    }
+
+    if (!vehicle->altitudeAMSL()->rawValue().isValid() ||
+        !std::isfinite(vehicle->altitudeAMSL()->rawValue().toDouble())) {
+        return failPreCondition(reason, QStringLiteral("Vehicle altitude telemetry is unavailable"));
+    }
+
+    return true;
 }
 
 bool TakeoffCommand::execute(Vehicle* vehicle)
@@ -73,4 +89,10 @@ bool TakeoffCommand::isCompleted(Vehicle* vehicle) const
     return dispatchedTo(vehicle) && vehicle->flying() && vehicle->altitudeAMSL()->rawValue().isValid() &&
            std::isfinite(vehicle->altitudeAMSL()->rawValue().toDouble()) &&
            vehicle->altitudeAMSL()->rawValue().toDouble() >= _targetAltitudeAMSL - 0.5;
+}
+
+void TakeoffCommand::cancel(Vehicle* vehicle)
+{
+    Command::cancel(vehicle);
+    pauseIfFlying(vehicle);
 }
