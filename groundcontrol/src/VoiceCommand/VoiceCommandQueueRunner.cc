@@ -145,7 +145,7 @@ void VoiceCommandQueueRunner::_startNext()
     if (!_running) {
         return;
     }
-    
+
     if (!_command->hasPostCondition()) {
         _command.reset();
         ++_index;

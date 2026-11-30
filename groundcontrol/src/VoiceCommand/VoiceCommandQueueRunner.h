@@ -99,10 +99,10 @@ private:
 
     // Post condition timeout check timer
     QElapsedTimer _postConditionElapsed;
-    
+
     // List that consist active telemetry listening connections while needed
     QList<QMetaObject::Connection> _telemetryConnections;
-    
+
     /// Zero-based index of the currently executing step inside _intents.
     int _index = 0;
 
