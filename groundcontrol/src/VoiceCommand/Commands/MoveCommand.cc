@@ -79,17 +79,44 @@ double MoveCommand::moveSpeed(Vehicle* vehicle) const
     return std::min(std::isfinite(cruise) && cruise > 0.0 ? cruise : 1.0, maxSpeed(vehicle));
 }
 
-bool MoveCommand::checkPreCondition(Vehicle* vehicle) const
+bool MoveCommand::checkPreCondition(Vehicle* vehicle, QString* reason) const
 {
-    if (!guided(vehicle) || !vehicle->multiRotor() || !vehicle->armed() || !vehicle->flying() ||
-        !vehicle->coordinate().isValid() || !vehicle->heading()->rawValue().isValid()) {
+    if (!checkGuided(vehicle, reason)) {
         return false;
     }
 
-    const double speed = moveSpeed(vehicle);
+    if (!vehicle->multiRotor()) {
+        return failPreCondition(reason, QStringLiteral("Move command is only supported on multirotor vehicles"));
+    }
 
-    return !offboardMode(vehicle).isEmpty() && std::isfinite(vehicle->heading()->rawValue().toDouble()) &&
-           speed > 0.0 && speed <= maxSpeed(vehicle);
+    if (!vehicle->armed()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is not armed"));
+    }
+
+    if (!vehicle->flying()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is not flying"));
+    }
+
+    if (!vehicle->coordinate().isValid()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle GPS position is unavailable"));
+    }
+
+    if (!vehicle->heading()->rawValue().isValid() || !std::isfinite(vehicle->heading()->rawValue().toDouble())) {
+        return failPreCondition(reason, QStringLiteral("Vehicle heading telemetry is unavailable"));
+    }
+
+    if (offboardMode(vehicle).isEmpty()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle does not support Offboard mode"));
+    }
+
+    const double speed = moveSpeed(vehicle);
+    const double limit = maxSpeed(vehicle);
+    if (speed <= 0.0 || speed > limit) {
+        return failPreCondition(reason,
+                                QStringLiteral("Requested speed exceeds maximum limit (%1 m/s)").arg(limit, 0, 'f', 1));
+    }
+
+    return true;
 }
 
 bool MoveCommand::execute(Vehicle* vehicle)
@@ -252,6 +279,12 @@ void MoveCommand::update()
 void MoveCommand::fail()
 {
     _failed = true;
+    stop();
+}
+
+void MoveCommand::cancel(Vehicle* vehicle)
+{
+    Command::cancel(vehicle);
     stop();
 }
 
