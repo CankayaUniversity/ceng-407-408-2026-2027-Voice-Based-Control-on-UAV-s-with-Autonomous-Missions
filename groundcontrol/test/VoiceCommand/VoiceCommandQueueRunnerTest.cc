@@ -13,16 +13,29 @@ class StubCommand final : public VoiceCommandInterface
 {
 public:
     using Check = std::function<bool()>;
+    using CancelCallback = std::function<void(Vehicle*)>;
 
-    StubCommand(Check pre, Check execute, Check post, Check completed, Check failed = {})
+    StubCommand(Check pre, Check execute, Check post, Check completed, Check failed = {},
+                QString preConditionReason = {}, CancelCallback onCancel = {})
         : _pre(std::move(pre)),
           _execute(std::move(execute)),
           _post(std::move(post)),
           _completed(std::move(completed)),
-          _failed(std::move(failed))
+          _failed(std::move(failed)),
+          _preConditionReason(std::move(preConditionReason)),
+          _onCancel(std::move(onCancel))
     {}
 
-    bool checkPreCondition(Vehicle* vehicle) const override { return vehicle && _pre(); }
+    bool checkPreCondition(Vehicle* vehicle, QString* reason = nullptr) const override
+    {
+        if (!vehicle || !_pre()) {
+            if (reason && !_preConditionReason.isEmpty()) {
+                *reason = _preConditionReason;
+            }
+            return false;
+        }
+        return true;
+    }
 
     bool execute(Vehicle* vehicle) override { return vehicle && _execute(); }
 
@@ -32,12 +45,21 @@ public:
 
     bool isFailed(Vehicle* vehicle) const override { return vehicle && _failed && _failed(); }
 
+    void cancel(Vehicle* vehicle) override
+    {
+        if (_onCancel) {
+            _onCancel(vehicle);
+        }
+    }
+
 private:
     Check _pre;
     Check _execute;
     Check _post;
     Check _completed;
     Check _failed;
+    QString _preConditionReason;
+    CancelCallback _onCancel;
 };
 
 MissionIntent intent(VoiceCommandAction action)
@@ -257,6 +279,112 @@ void VoiceCommandQueueRunnerTest::_testCancelStopsSequence()
     QCOMPARE(finished.count(), 0);
     QCOMPARE(failed.count(), 0);
     QCOMPARE(dispatches, 1);
+    QVERIFY(!runner.isRunning());
+}
+
+void VoiceCommandQueueRunnerTest::_testPreConditionFailureIncludesReason()
+{
+    VoiceCommandQueueRunner runner;
+    int dispatches = 0;
+    runner.setCommandBuilder([&](const MissionIntent& step) -> std::unique_ptr<VoiceCommandInterface> {
+        if (step.action == VoiceCommandAction::Takeoff) {
+            return std::make_unique<StubCommand>([]() { return false; },
+                                                 [&]() {
+                                                     ++dispatches;
+                                                     return true;
+                                                 },
+                                                 []() { return true; }, []() { return true; }, StubCommand::Check{},
+                                                 QStringLiteral("Vehicle is not armed"));
+        }
+        return std::make_unique<StubCommand>([]() { return true; },
+                                             [&]() {
+                                                 ++dispatches;
+                                                 return true;
+                                             },
+                                             []() { return true; }, []() { return true; });
+    });
+
+    QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
+    runner.start({intent(VoiceCommandAction::Takeoff), intent(VoiceCommandAction::Move)}, vehicle());
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(failed.at(0).at(0).toInt(), 0);
+    QCOMPARE(failed.at(0).at(1).toString(),
+             QStringLiteral("Pre-condition of the command is not satisfied: Vehicle is not armed"));
+    QCOMPARE(dispatches, 0);
+    QVERIFY(!runner.isRunning());
+}
+
+void VoiceCommandQueueRunnerTest::_testExecuteFailureAbortsAndFlushesQueue()
+{
+    VoiceCommandQueueRunner runner;
+    int dispatches = 0;
+    bool failExecute = true;
+    runner.setCommandBuilder([&](const MissionIntent&) -> std::unique_ptr<VoiceCommandInterface> {
+        return std::make_unique<StubCommand>([]() { return true; },
+                                             [&]() {
+                                                 ++dispatches;
+                                                 return !failExecute;
+                                             },
+                                             []() { return true; }, []() { return true; });
+    });
+
+    QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
+    QSignalSpy finished(&runner, &VoiceCommandQueueRunner::sequenceFinished);
+    MissionIntent first = intent(VoiceCommandAction::Takeoff);
+    first.displaySummary = QStringLiteral("Takeoff");
+    runner.start({first, intent(VoiceCommandAction::Move)}, vehicle());
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(failed.at(0).at(0).toInt(), 0);
+    QCOMPARE(failed.at(0).at(1).toString(), QStringLiteral("Takeoff command is failed while executing"));
+    QCOMPARE(dispatches, 1);
+    QVERIFY(!runner.isRunning());
+
+    // Queue was flushed cleanly, so a subsequent sequence runs from scratch.
+    failExecute = false;
+    runner.start({intent(VoiceCommandAction::Arm)}, vehicle());
+    QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+    QCOMPARE(dispatches, 2);
+}
+
+void VoiceCommandQueueRunnerTest::_testAbortCancelsActiveCommand()
+{
+    VoiceCommandQueueRunner runner;
+    int dispatches = 0;
+    int cancelledCount = 0;
+    Vehicle* cancelledVehicle = nullptr;
+    bool commandFailed = false;
+    runner.setCommandBuilder([&](const MissionIntent&) -> std::unique_ptr<VoiceCommandInterface> {
+        return std::make_unique<StubCommand>([]() { return true; },
+                                             [&]() {
+                                                 ++dispatches;
+                                                 return true;
+                                             },
+                                             []() { return true; }, []() { return false; },
+                                             [&]() { return commandFailed; }, QString{},
+                                             [&](Vehicle* v) {
+                                                 ++cancelledCount;
+                                                 cancelledVehicle = v;
+                                             });
+    });
+
+    QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
+    runner.start({intent(VoiceCommandAction::Move), intent(VoiceCommandAction::Land)}, vehicle());
+    QCOMPARE(dispatches, 1);
+    commandFailed = true;
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+    QCOMPARE(dispatches, 1);
+    QCOMPARE(cancelledCount, 1);
+    QCOMPARE(cancelledVehicle, vehicle());
+    QVERIFY(!runner.isRunning());
+
+    // Explicit runner.cancel() also invokes activeCommand->cancel(vehicle).
+    commandFailed = false;
+    cancelledVehicle = nullptr;
+    runner.start({intent(VoiceCommandAction::Takeoff), intent(VoiceCommandAction::Move)}, vehicle());
+    QCOMPARE(dispatches, 2);
+    runner.cancel();
+    QCOMPARE(cancelledCount, 2);
+    QCOMPARE(cancelledVehicle, vehicle());
     QVERIFY(!runner.isRunning());
 }
 

@@ -15,4 +15,7 @@ private slots:
     void _testAsynchronousFailure();
     void _testCompletedPostConditionStopsWatchdog();
     void _testCancelStopsSequence();
+    void _testPreConditionFailureIncludesReason();
+    void _testExecuteFailureAbortsAndFlushesQueue();
+    void _testAbortCancelsActiveCommand();
 };

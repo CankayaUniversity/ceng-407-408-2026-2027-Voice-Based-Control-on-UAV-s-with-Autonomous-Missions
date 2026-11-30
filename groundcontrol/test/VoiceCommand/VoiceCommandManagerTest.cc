@@ -12,6 +12,7 @@
 #include "IntentParserInterface.h"
 #include "SpeechToTextInterface.h"
 #include "VoiceCommandManager.h"
+#include "VoiceCommandQueueRunner.h"
 
 namespace {
 
@@ -726,6 +727,34 @@ void VoiceCommandManagerTest::_testApprovedSequenceWithoutVehicleFails()
     QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Idle, 1000);
     QCOMPARE(warning.count(), 1);
     QCOMPARE(warning.first().first().toString(), QStringLiteral("Vehicle is not available"));
+}
+
+void VoiceCommandManagerTest::_testExecutionStateNotifications()
+{
+    VoiceCommandManager* manager = VoiceCommandManager::instance();
+    QSignalSpy notificationSpy(manager, &VoiceCommandManager::voiceCommandNotification);
+    QSignalSpy warningSpy(manager, &VoiceCommandManager::voiceCommandWarning);
+
+    manager->_setSessionState(VoiceCommandManager::SessionState::Executing);
+    emit manager->_queueRunner->sequenceFinished();
+    QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Idle);
+    QCOMPARE(notificationSpy.count(), 1);
+    QCOMPARE(notificationSpy.takeFirst().first().toString(), QStringLiteral("Voice command applied"));
+    QCOMPARE(warningSpy.count(), 0);
+
+    manager->_setSessionState(VoiceCommandManager::SessionState::Executing);
+    emit manager->_queueRunner->sequenceFailed(
+        0, QStringLiteral("Pre-condition of the command is not satisfied: Vehicle is not armed"));
+    QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Idle);
+    QCOMPARE(warningSpy.count(), 1);
+    QCOMPARE(warningSpy.takeFirst().first().toString(),
+             QStringLiteral("Pre-condition of the command is not satisfied: Vehicle is not armed"));
+
+    manager->_setSessionState(VoiceCommandManager::SessionState::Executing);
+    emit manager->_queueRunner->sequenceFailed(1, QStringLiteral("Takeoff command is failed while executing"));
+    QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Idle);
+    QCOMPARE(warningSpy.count(), 1);
+    QCOMPARE(warningSpy.takeFirst().first().toString(), QStringLiteral("Takeoff command is failed while executing"));
 }
 
 UT_REGISTER_TEST(VoiceCommandManagerTest, TestLabel::Unit, TestLabel::Utilities)

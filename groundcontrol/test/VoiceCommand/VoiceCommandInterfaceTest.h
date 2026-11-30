@@ -18,4 +18,6 @@ private slots:
     void _testHeadingAndMove();
     void _testRejectedHeadingAck();
     void _testFlightModeActions();
+    void _testPreConditionReasons();
+    void _testCancellationContract();
 };
