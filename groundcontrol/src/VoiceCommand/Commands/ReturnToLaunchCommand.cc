@@ -5,10 +5,25 @@
 
 ReturnToLaunchCommand::ReturnToLaunchCommand(const MissionIntent& intent) : Command(intent) {}
 
-bool ReturnToLaunchCommand::checkPreCondition(Vehicle* vehicle) const
+bool ReturnToLaunchCommand::checkPreCondition(Vehicle* vehicle, QString* reason) const
 {
-    return guided(vehicle) && vehicle->armed() && vehicle->flying() &&
-           !vehicle->firmwarePlugin()->rtlFlightMode().isEmpty();
+    if (!checkGuided(vehicle, reason)) {
+        return false;
+    }
+
+    if (!vehicle->armed()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is not armed"));
+    }
+
+    if (!vehicle->flying()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is not flying"));
+    }
+
+    if (vehicle->firmwarePlugin()->rtlFlightMode().isEmpty()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle does not support Return to Launch mode"));
+    }
+
+    return true;
 }
 
 bool ReturnToLaunchCommand::execute(Vehicle* vehicle)
@@ -32,4 +47,10 @@ bool ReturnToLaunchCommand::checkPostCondition(Vehicle* vehicle) const
 bool ReturnToLaunchCommand::isCompleted(Vehicle* vehicle) const
 {
     return dispatchedTo(vehicle) && !vehicle->flying();
+}
+
+void ReturnToLaunchCommand::cancel(Vehicle* vehicle)
+{
+    // Safety maneuver: do not interrupt Return to Launch back into hover on sequence abort or cancellation.
+    Command::cancel(vehicle);
 }
