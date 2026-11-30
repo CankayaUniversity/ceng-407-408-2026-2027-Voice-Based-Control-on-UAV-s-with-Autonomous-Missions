@@ -17,5 +17,6 @@ private slots:
     void _testRejectedAltitudeAck();
     void _testHeadingAndMove();
     void _testRejectedHeadingAck();
+    void _testTakeoffAckBeforeClimb();
     void _testFlightModeActions();
 };

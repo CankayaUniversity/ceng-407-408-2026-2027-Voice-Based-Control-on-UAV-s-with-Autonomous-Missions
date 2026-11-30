@@ -14,6 +14,7 @@ public:
     bool isCompleted(Vehicle* vehicle) const override;
 
 private:
+    QString _initialFlightMode;
     double _targetAltitude = 0.0;
     double _targetAltitudeAMSL = 0.0;
 };

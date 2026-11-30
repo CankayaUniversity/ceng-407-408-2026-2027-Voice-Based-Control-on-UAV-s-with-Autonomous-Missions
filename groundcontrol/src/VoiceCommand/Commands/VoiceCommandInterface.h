@@ -17,6 +17,10 @@ public:
 
     virtual bool checkPreCondition(Vehicle* vehicle) const = 0;
     virtual bool execute(Vehicle* vehicle) = 0;
+
+    /// Commands without a state-transition post-condition succeed as soon as dispatch succeeds.
+    virtual bool hasPostCondition() const { return true; }
+
     virtual bool checkPostCondition(Vehicle* vehicle) const = 0;
 
     /// Physical completion is separate from the initial state-transition post-condition.
