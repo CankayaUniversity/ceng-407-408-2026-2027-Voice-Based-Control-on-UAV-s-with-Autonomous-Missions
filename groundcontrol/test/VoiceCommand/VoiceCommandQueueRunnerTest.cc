@@ -122,6 +122,7 @@ void VoiceCommandQueueRunnerTest::_testOrderedHandoff()
         }
     });
 
+    QSignalSpy completed(&runner, &VoiceCommandQueueRunner::stepCompleted);
     QSignalSpy finished(&runner, &VoiceCommandQueueRunner::sequenceFinished);
     QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
     runner.start(
@@ -129,21 +130,30 @@ void VoiceCommandQueueRunnerTest::_testOrderedHandoff()
         vehicle());
     QCOMPARE(dispatched, (QList<VoiceCommandAction>{VoiceCommandAction::Arm}));
     QTRY_COMPARE_WITH_TIMEOUT(dispatched.size(), 2, 1000);
+    QCOMPARE(completed.count(), 1);
+    QCOMPARE(completed.at(0).at(0).toInt(), 0);
     QCOMPARE(dispatched.at(1), VoiceCommandAction::Takeoff);
     QVERIFY(!finished.wait(200));  // Post-condition passed; still climbing.
     QCOMPARE(dispatched.size(), 2);
+    QCOMPARE(completed.count(), 1);
     QCOMPARE(finished.count(), 0);
 
     reachedAltitude = true;
     QTRY_COMPARE_WITH_TIMEOUT(dispatched.size(), 3, 1000);
+    QCOMPARE(completed.count(), 2);
+    QCOMPARE(completed.at(1).at(0).toInt(), 1);
     QCOMPARE(dispatched.at(2), VoiceCommandAction::Move);
     QVERIFY(!finished.wait(200));  // Neither initiation nor physical movement finished yet.
+    QCOMPARE(completed.count(), 2);
     QCOMPARE(finished.count(), 0);
     moveAccepted = true;
     QVERIFY(!finished.wait(200));  // Initiated, but distance is not covered.
+    QCOMPARE(completed.count(), 2);
     QCOMPARE(finished.count(), 0);
     moveCompleted = true;
     QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+    QCOMPARE(completed.count(), 3);
+    QCOMPARE(completed.at(2).at(0).toInt(), 2);
     QCOMPARE(failed.count(), 0);
     QVERIFY(!runner.isRunning());
 }

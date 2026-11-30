@@ -40,4 +40,5 @@ private slots:
 
     // Issues #48, #49, #112
     void _testExecutionStateNotifications();
+    void _testExecutionStepTrackingAndClear();
 };

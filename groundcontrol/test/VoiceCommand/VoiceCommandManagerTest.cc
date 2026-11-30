@@ -1,6 +1,7 @@
 #include "VoiceCommandManagerTest.h"
 
 #include <QtCore/QBuffer>
+#include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QTemporaryDir>
@@ -755,6 +756,110 @@ void VoiceCommandManagerTest::_testExecutionStateNotifications()
     QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Idle);
     QCOMPARE(warningSpy.count(), 1);
     QCOMPARE(warningSpy.takeFirst().first().toString(), QStringLiteral("Takeoff command is failed while executing"));
+}
+
+void VoiceCommandManagerTest::_testExecutionStepTrackingAndClear()
+{
+    VoiceCommandManager* manager = VoiceCommandManager::instance();
+    manager->resetSession();
+    manager->clearExecutionSteps();
+
+    QVERIFY(!manager->hasExecutionSteps());
+    QVERIFY(manager->executionStepsVariant().isEmpty());
+    QVERIFY(!manager->canClearExecutionSteps());
+    QVERIFY(!manager->clearExecutionSteps());
+
+    QSignalSpy stepsChanged(manager, &VoiceCommandManager::executionStepsChanged);
+    QSignalSpy canClearChanged(manager, &VoiceCommandManager::canClearExecutionStepsChanged);
+
+    // 1. Failed sequence populates pending -> executing -> completed/failed + reason, then allows Clear
+    manager->_onTranscriptionFinished(
+        {true, QStringLiteral("arm and then take off to 10 meters and then move forward 5 meters"), 0.95f, 10, {}});
+    QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Confirming);
+    manager->approvePendingCommand();
+
+    QVERIFY(manager->isExecuting());
+    QVERIFY(manager->hasExecutionSteps());
+    QVERIFY(!manager->canClearExecutionSteps());
+    QVERIFY(!manager->clearExecutionSteps());  // Blocked while active command is executing
+
+    QVariantList steps = manager->executionStepsVariant();
+    QCOMPARE(steps.size(), 3);
+    for (const QVariant& entry : steps) {
+        QCOMPARE(entry.toMap().value(QStringLiteral("status")).toInt(),
+                 static_cast<int>(VoiceCommandManager::ExecutionStepStatus::StepPending));
+    }
+
+    emit manager->_queueRunner->stepStarted(0);
+    steps = manager->executionStepsVariant();
+    QCOMPARE(steps.at(0).toMap().value(QStringLiteral("status")).toInt(),
+             static_cast<int>(VoiceCommandManager::ExecutionStepStatus::StepExecuting));
+    QCOMPARE(steps.at(1).toMap().value(QStringLiteral("status")).toInt(),
+             static_cast<int>(VoiceCommandManager::ExecutionStepStatus::StepPending));
+
+    emit manager->_queueRunner->stepCompleted(0);
+    emit manager->_queueRunner->stepStarted(1);
+    const QString reason = QStringLiteral("Pre-condition of the command is not satisfied: Vehicle is not armed");
+    emit manager->_queueRunner->sequenceFailed(1, reason);
+
+    QVERIFY(!manager->isExecuting());
+    QVERIFY(manager->canClearExecutionSteps());
+
+    steps = manager->executionStepsVariant();
+    QCOMPARE(steps.at(0).toMap().value(QStringLiteral("status")).toInt(),
+             static_cast<int>(VoiceCommandManager::ExecutionStepStatus::StepCompleted));
+    QCOMPARE(steps.at(1).toMap().value(QStringLiteral("status")).toInt(),
+             static_cast<int>(VoiceCommandManager::ExecutionStepStatus::StepFailed));
+    QCOMPARE(steps.at(1).toMap().value(QStringLiteral("failureReason")).toString(), reason);
+    QCOMPARE(steps.at(2).toMap().value(QStringLiteral("status")).toInt(),
+             static_cast<int>(VoiceCommandManager::ExecutionStepStatus::StepPending));
+
+    QVERIFY(manager->clearExecutionSteps());
+    QVERIFY(!manager->hasExecutionSteps());
+    QVERIFY(manager->executionStepsVariant().isEmpty());
+    QVERIFY(!manager->canClearExecutionSteps());
+    QVERIFY(stepsChanged.count() >= 4);
+    QVERIFY(canClearChanged.count() >= 3);
+
+    // 2. Successful sequence marks all steps StepCompleted and allows Clear
+    manager->_onTranscriptionFinished({true, QStringLiteral("arm and then take off"), 0.95f, 10, {}});
+    manager->approvePendingCommand();
+    emit manager->_queueRunner->stepStarted(0);
+    emit manager->_queueRunner->stepCompleted(0);
+    emit manager->_queueRunner->stepStarted(1);
+    emit manager->_queueRunner->stepCompleted(1);
+    emit manager->_queueRunner->sequenceFinished();
+
+    QVERIFY(!manager->isExecuting());
+    QVERIFY(manager->canClearExecutionSteps());
+    steps = manager->executionStepsVariant();
+    QCOMPARE(steps.size(), 2);
+    QCOMPARE(steps.at(0).toMap().value(QStringLiteral("status")).toInt(),
+             static_cast<int>(VoiceCommandManager::ExecutionStepStatus::StepCompleted));
+    QCOMPARE(steps.at(1).toMap().value(QStringLiteral("status")).toInt(),
+             static_cast<int>(VoiceCommandManager::ExecutionStepStatus::StepCompleted));
+    QVERIFY(manager->clearExecutionSteps());
+
+    // 3. Cancellation via resetSession() marks in-flight step failed with cancellation reason and unlocks Clear
+    manager->_onTranscriptionFinished({true, QStringLiteral("take off"), 0.95f, 10, {}});
+    manager->approvePendingCommand();
+    emit manager->_queueRunner->stepStarted(0);
+    manager->resetSession();
+
+    QVERIFY(!manager->isExecuting());
+    QVERIFY(manager->canClearExecutionSteps());
+    steps = manager->executionStepsVariant();
+    QCOMPARE(steps.size(), 1);
+    QCOMPARE(steps.at(0).toMap().value(QStringLiteral("status")).toInt(),
+             static_cast<int>(VoiceCommandManager::ExecutionStepStatus::StepFailed));
+    QCOMPARE(steps.at(0).toMap().value(QStringLiteral("failureReason")).toString(),
+             QStringLiteral("Execution cancelled"));
+    QVERIFY(manager->clearExecutionSteps());
+
+    // Flush any deferred singleShot(0) from approvePendingCommand() to verify stale generations are ignored.
+    QCoreApplication::processEvents();
+    QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Idle);
+    QVERIFY(!manager->hasExecutionSteps());
 }
 
 UT_REGISTER_TEST(VoiceCommandManagerTest, TestLabel::Unit, TestLabel::Utilities)
