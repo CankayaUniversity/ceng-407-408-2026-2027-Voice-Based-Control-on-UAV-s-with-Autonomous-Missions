@@ -5,6 +5,12 @@
 
 #include "VoiceCommandInterface.h"
 
+namespace CommandHelpers {
+bool positiveNumberInRange(const QVariant& value, double maxValue);
+double positiveVehicleParam(Vehicle* vehicle, const QString& name);
+double tightenLimit(double current, double candidate);
+}  // namespace CommandHelpers
+
 class Command : public VoiceCommandInterface
 {
 public:
@@ -12,9 +18,12 @@ public:
 
     ~Command() override;
 
+    virtual bool hasValidParameters() const { return true; }
+
     bool isFailed(Vehicle* vehicle) const override;
 
 protected:
+    Vehicle* targetVehicle() const;
     bool available(Vehicle* vehicle) const;
     bool guided(Vehicle* vehicle) const;
     bool dispatchedTo(Vehicle* vehicle) const;

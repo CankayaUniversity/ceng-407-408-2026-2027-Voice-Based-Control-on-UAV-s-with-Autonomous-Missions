@@ -223,9 +223,8 @@ void VoiceCommandManager::_onSttFactValueChanged()
     if (_isModelLoaded && _modelManager && _modelManager->isModelAvailable()) {
         const SttConfig cfg = _currentResolvedConfig();
 
-        qCDebug(VoiceCommandManagerLog) << "STT settings updated, re-initializing loaded model:"
-                                        << "Model:" << cfg.modelPath << "Language:" << cfg.language
-                                        << "Use GPU:" << cfg.useGpu;
+        qCDebug(VoiceCommandManagerLog) << "STT settings updated, re-initializing loaded model:" << "Model:"
+                                        << cfg.modelPath << "Language:" << cfg.language << "Use GPU:" << cfg.useGpu;
 
         emit _requestInitializeModel(cfg);
     }
