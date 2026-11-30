@@ -97,6 +97,8 @@ Item {
 
     VoiceCommandConfirmDialog {}
 
+    VoiceCommandToast {}
+
     FlyViewMissionCompleteDialog {
         missionController:      _missionController
         geoFenceController:     _geoFenceController
