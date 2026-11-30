@@ -179,6 +179,9 @@ signals:
     /// Emitted when a voice command action cannot proceed (e.g. "Voice Command is too short to recognize").
     void voiceCommandWarning(const QString& message);
 
+    /// Emitted when a voice command sequence succeeds (e.g. "Voice command applied").
+    void voiceCommandNotification(const QString& message);
+
     /// Emitted when a Push-to-Talk session is completed, providing the canonical audio buffer.
     void voiceCommandRecorded(const QByteArray& pcmData, const QAudioFormat& format);
 

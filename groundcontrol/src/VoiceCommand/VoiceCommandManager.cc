@@ -64,14 +64,17 @@ VoiceCommandManager::VoiceCommandManager(AudioCapture* capture, AudioDeviceManag
             }
         });
     });
-    (void) connect(_queueRunner, &VoiceCommandQueueRunner::sequenceFinished, this,
-                   [this]() { _setSessionState(SessionState::Idle); });
+
+    // Komut Serisi Başarılı Durumu
+    (void) connect(_queueRunner, &VoiceCommandQueueRunner::sequenceFinished, this, [this]() {
+        _setSessionState(SessionState::Idle);
+        emit voiceCommandNotification(tr("Voice command applied"));
+    });
+
+    // Komut Serisi Başarısız Durumu
     (void) connect(_queueRunner, &VoiceCommandQueueRunner::sequenceFailed, this, [this](int, const QString& message) {
         _setSessionState(SessionState::Idle);
         emit voiceCommandWarning(message);
-        if (qgcApp() && !qgcApp()->runningUnitTests()) {
-            qgcApp()->showAppMessage(message);
-        }
     });
 
     // Audio Capture
