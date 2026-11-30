@@ -11,6 +11,7 @@ VoiceCommandQueueRunner::VoiceCommandQueueRunner(QObject* parent) : QObject(pare
     _builder = [](const MissionIntent& intent) { return VoiceCommandFactory::create(intent); };
     _pollTimer.setInterval(100);
     _postConditionTimer.setSingleShot(true);
+    _postConditionTimer.setTimerType(Qt::PreciseTimer);
     _postConditionTimer.setInterval(3000);
     _completionTimer.setSingleShot(true);
     _completionTimer.setInterval(60000);
@@ -115,9 +116,24 @@ void VoiceCommandQueueRunner::_startNext()
     if (!_running) {
         return;
     }
+    if (!_command->hasPostCondition()) {
+        _command.reset();
+        ++_index;
+        const quint64 generation = _generation;
+        QTimer::singleShot(0, this, [this, generation]() {
+            if (_running && generation == _generation) {
+                _startNext();
+            }
+        });
+        return;
+    }
     _postConditionSatisfied = false;
+    _postConditionElapsed.start();
     _postConditionTimer.start();
-    _completionTimer.start();
+    _telemetryConnections.append(connect(_vehicle, &Vehicle::armedChanged, this, [this]() { _evaluate(); }));
+    _telemetryConnections.append(connect(_vehicle, &Vehicle::flightModeChanged, this, [this]() { _evaluate(); }));
+    _telemetryConnections.append(connect(_vehicle, &Vehicle::flyingChanged, this, [this]() { _evaluate(); }));
+    _telemetryConnections.append(connect(_vehicle, &Vehicle::mavCommandResult, this, [this]() { _evaluate(); }));
     _pollTimer.start();
     _evaluate();
 }
@@ -136,11 +152,16 @@ void VoiceCommandQueueRunner::_evaluate()
         return;
     }
     if (!_postConditionSatisfied) {
+        if (_postConditionElapsed.elapsed() > 3000) {
+            _fail(tr("%1 command is failed while executing").arg(_intents.at(_index).displaySummary));
+            return;
+        }
         if (!_command->checkPostCondition(_vehicle)) {
             return;
         }
         _postConditionSatisfied = true;
         _postConditionTimer.stop();
+        _completionTimer.start();
     }
     if (!_command->isCompleted(_vehicle)) {
         return;
@@ -148,6 +169,7 @@ void VoiceCommandQueueRunner::_evaluate()
 
     _pollTimer.stop();
     _completionTimer.stop();
+    _disconnectTelemetry();
     _command.reset();
     ++_index;
     const quint64 generation = _generation;
@@ -158,6 +180,14 @@ void VoiceCommandQueueRunner::_evaluate()
     });
 }
 
+void VoiceCommandQueueRunner::_disconnectTelemetry()
+{
+    for (const auto& connection : std::as_const(_telemetryConnections)) {
+        QObject::disconnect(connection);
+    }
+    _telemetryConnections.clear();
+}
+
 void VoiceCommandQueueRunner::_clear()
 {
     ++_generation;
@@ -165,6 +195,7 @@ void VoiceCommandQueueRunner::_clear()
     _pollTimer.stop();
     _postConditionTimer.stop();
     _completionTimer.stop();
+    _disconnectTelemetry();
     _command.reset();
     _intents.clear();
     _vehicle.clear();

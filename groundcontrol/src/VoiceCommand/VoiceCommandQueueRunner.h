@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QList>
+#include <QtCore/QMetaObject>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
@@ -41,6 +43,7 @@ private:
     void _evaluate();
     void _fail(const QString& message);
     bool _vehicleAvailable() const;
+    void _disconnectTelemetry();
     void _clear();
 
     QList<MissionIntent> _intents;
@@ -50,6 +53,8 @@ private:
     QTimer _pollTimer;
     QTimer _postConditionTimer;
     QTimer _completionTimer;
+    QElapsedTimer _postConditionElapsed;
+    QList<QMetaObject::Connection> _telemetryConnections;
     int _index = 0;
     quint64 _generation = 0;
     bool _running = false;
