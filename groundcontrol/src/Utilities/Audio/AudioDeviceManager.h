@@ -81,7 +81,11 @@ private slots:
     void _onFactValueChanged();
 
 private:
-    void _updateSelectedDevice();
+    void _applyAvailableDevices(const QList<QAudioDevice>& devices, const QAudioDevice& defaultDevice);
+    void _updateSelectedDevice(const QString& requestedName, bool allowFallbackToDefault, bool forceIndexSignal,
+                               const QAudioDevice& defaultDevice);
+    QAudioDevice _resolveDefaultDevice(const QAudioDevice& defaultDevice) const;
+    void _scheduleDeferredRefreshIfEmpty();
     static QString _sampleFormatToString(QAudioFormat::SampleFormat format);
 
     QMediaDevices* _mediaDevices = nullptr;
@@ -91,4 +95,5 @@ private:
     QList<QAudioDevice> _audioInputDevices;
     QAudioDevice _selectedDevice;
     bool _isMicrophoneActive = false;
+    bool _deferredRefreshScheduled = false;
 };
