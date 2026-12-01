@@ -39,6 +39,23 @@ SettingsPage {
                 onActivated: (index) => {
                     QGroundControl.audioDeviceManager.selectedMicrophoneIndex = index
                 }
+
+                Connections {
+                    target: QGroundControl.audioDeviceManager
+
+                    function onSelectedMicrophoneIndexChanged(index) {
+                        if (micComboBox.currentIndex !== index) {
+                            micComboBox.currentIndex = index
+                        }
+                    }
+
+                    function onAvailableMicrophonesChanged() {
+                        var idx = QGroundControl.audioDeviceManager.selectedMicrophoneIndex
+                        if (micComboBox.currentIndex !== idx) {
+                            micComboBox.currentIndex = idx
+                        }
+                    }
+                }
             }
 
             QGCLabel {
