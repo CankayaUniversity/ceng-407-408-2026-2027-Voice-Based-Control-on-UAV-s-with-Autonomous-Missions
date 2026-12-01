@@ -24,9 +24,9 @@ public:
           _post(std::move(post)),
           _completed(std::move(completed)),
           _failed(std::move(failed)),
-          _hasPost(hasPost),
           _preConditionReason(std::move(preConditionReason)),
-          _onCancel(std::move(onCancel))
+          _onCancel(std::move(onCancel)),
+          _hasPost(hasPost)
     {}
 
     bool checkPreCondition(Vehicle* vehicle, QString* reason = nullptr) const override
@@ -175,29 +175,7 @@ void VoiceCommandQueueRunnerTest::_testNoPostConditionResolvesOnDispatch()
                                                  return true;
                                              },
                                              []() { return false; }, []() { return false; }, StubCommand::Check{},
-                                             false);
-    });
-    QSignalSpy finished(&runner, &VoiceCommandQueueRunner::sequenceFinished);
-    QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
-    runner.start({intent(VoiceCommandAction::Arm), intent(VoiceCommandAction::Hold)}, vehicle());
-    QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
-    QCOMPARE(dispatches, 2);
-    QCOMPARE(failed.count(), 0);
-    QVERIFY(!runner.isRunning());
-}
-
-void VoiceCommandQueueRunnerTest::_testNoPostConditionResolvesOnDispatch()
-{
-    VoiceCommandQueueRunner runner;
-    int dispatches = 0;
-    runner.setCommandBuilder([&](const MissionIntent&) -> std::unique_ptr<VoiceCommandInterface> {
-        return std::make_unique<StubCommand>([]() { return true; },
-                                             [&]() {
-                                                 ++dispatches;
-                                                 return true;
-                                             },
-                                             []() { return false; }, []() { return false; }, StubCommand::Check{},
-                                             false);
+                                             QString{}, StubCommand::CancelCallback{}, false);
     });
     QSignalSpy finished(&runner, &VoiceCommandQueueRunner::sequenceFinished);
     QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
