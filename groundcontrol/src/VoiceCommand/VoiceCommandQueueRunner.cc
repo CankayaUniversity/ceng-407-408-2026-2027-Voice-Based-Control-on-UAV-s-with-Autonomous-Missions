@@ -250,6 +250,10 @@ void VoiceCommandQueueRunner::_clear(bool cancelActiveCommand)
     _pollTimer.stop();
     _postConditionTimer.stop();
     _completionTimer.stop();
+
+    QPointer<Vehicle> activeVehicle = _vehicle;
+    std::unique_ptr<VoiceCommandInterface> activeCommand = std::move(_command);
+    
     _command.reset();
     _intents.clear();
     _vehicle.clear();
