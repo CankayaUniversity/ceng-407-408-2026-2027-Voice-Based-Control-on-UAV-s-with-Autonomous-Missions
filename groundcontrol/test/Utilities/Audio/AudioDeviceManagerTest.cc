@@ -1,9 +1,11 @@
 #include "AudioDeviceManagerTest.h"
 
+#include <QtMultimedia/QMediaDevices>
 #include <QtTest/QSignalSpy>
 
 #include "AudioDeviceManager.h"
 #include "Fact.h"
+#include "VoiceCommandManager.h"
 
 void AudioDeviceManagerTest::init()
 {
@@ -122,6 +124,138 @@ void AudioDeviceManagerTest::_testSpecs()
             QVERIFY(!manager->sampleFormat().isEmpty());
             QVERIFY(!manager->deviceId().isEmpty());
         }
+    }
+}
+
+void AudioDeviceManagerTest::_testDefaultSelectionOnFreshInit()
+{
+    AudioDeviceManager localManager;
+    Fact fact(0, QStringLiteral("selectedMicrophone"), FactMetaData::valueTypeString, this);
+    fact.setRawValue(QString());
+
+    localManager.init(&fact);
+
+    if (!localManager.availableMicrophones().isEmpty()) {
+        const QString expectedMic =
+            localManager._resolveDefaultDevice(QMediaDevices::defaultAudioInput()).description();
+        QVERIFY(!expectedMic.isEmpty());
+        QCOMPARE(localManager.selectedMicrophone(), expectedMic);
+        QCOMPARE(fact.rawValue().toString(), expectedMic);
+        QVERIFY(localManager.selectedMicrophoneIndex() >= 0);
+        QVERIFY(localManager.isMicrophoneActive());
+        QVERIFY(!localManager.selectedAudioDevice().isNull());
+    } else {
+        QVERIFY(!localManager.isMicrophoneActive());
+        QCOMPARE(localManager.selectedMicrophoneIndex(), -1);
+    }
+}
+
+void AudioDeviceManagerTest::_testStaleFactFallbackToDefault()
+{
+    AudioDeviceManager localManager;
+    Fact fact(0, QStringLiteral("selectedMicrophone"), FactMetaData::valueTypeString, this);
+
+    localManager._selectedMicrophoneName.clear();
+    localManager._applyAvailableDevices({}, QAudioDevice());
+
+    const QString staleMic = QStringLiteral("__Stale_Disconnected_Mic__");
+    fact.setRawValue(staleMic);
+
+    QSignalSpy spyMic(&localManager, &AudioDeviceManager::selectedMicrophoneChanged);
+    QSignalSpy spyIndex(&localManager, &AudioDeviceManager::selectedMicrophoneIndexChanged);
+    QSignalSpy spyActive(&localManager, &AudioDeviceManager::isMicrophoneActiveChanged);
+
+    localManager.init(&fact);
+
+    if (!localManager.availableMicrophones().isEmpty()) {
+        const QString expectedMic =
+            localManager._resolveDefaultDevice(QMediaDevices::defaultAudioInput()).description();
+        QCOMPARE(localManager.selectedMicrophone(), expectedMic);
+        QVERIFY(localManager.selectedMicrophone() != staleMic);
+        QCOMPARE(fact.rawValue().toString(), expectedMic);
+        QVERIFY(localManager.isMicrophoneActive());
+        QVERIFY(localManager.selectedMicrophoneIndex() >= 0);
+        QVERIFY(spyMic.count() >= 1);
+        QVERIFY(spyIndex.count() >= 1);
+        QCOMPARE(spyActive.count(), 1);
+        QCOMPARE(spyActive.first().first().toBool(), true);
+    } else {
+        QCOMPARE(localManager.selectedMicrophone(), staleMic);
+        QVERIFY(!localManager.isMicrophoneActive());
+    }
+}
+
+void AudioDeviceManagerTest::_testAsyncDeviceArrivalActivatesVoiceCommand()
+{
+    AudioDeviceManager localManager;
+    Fact fact(0, QStringLiteral("selectedMicrophone"), FactMetaData::valueTypeString, this);
+    fact.setRawValue(QString());
+
+    VoiceCommandManager voiceManager(nullptr, &localManager, nullptr, this);
+    localManager.init(&fact);
+
+    localManager._applyAvailableDevices({}, QAudioDevice());
+    localManager._selectedMicrophoneName.clear();
+    fact.setRawValue(QString());
+
+    QVERIFY(!localManager.isMicrophoneActive());
+    QCOMPARE(localManager.selectedMicrophoneIndex(), -1);
+    QVERIFY(!voiceManager.isMicrophoneActive());
+
+    bool activeWhenNameChanged = false;
+    (void) connect(&localManager, &AudioDeviceManager::selectedMicrophoneChanged, this,
+                   [&localManager, &activeWhenNameChanged](const QString&) {
+                       activeWhenNameChanged = localManager.isMicrophoneActive();
+                   });
+
+    QSignalSpy spyAvailable(&localManager, &AudioDeviceManager::availableMicrophonesChanged);
+    QSignalSpy spySelectedMic(&localManager, &AudioDeviceManager::selectedMicrophoneChanged);
+    QSignalSpy spySelectedIndex(&localManager, &AudioDeviceManager::selectedMicrophoneIndexChanged);
+    QSignalSpy spyDeviceActive(&localManager, &AudioDeviceManager::isMicrophoneActiveChanged);
+    QSignalSpy spyVoiceActive(&voiceManager, &VoiceCommandManager::microphoneActiveChanged);
+
+    const QList<QAudioDevice> hostInputs = QMediaDevices::audioInputs();
+    localManager._applyAvailableDevices(hostInputs, QMediaDevices::defaultAudioInput());
+
+    if (!hostInputs.isEmpty()) {
+        QVERIFY(localManager.isMicrophoneActive());
+        QVERIFY(voiceManager.isMicrophoneActive());
+        QVERIFY(localManager.selectedMicrophoneIndex() >= 0);
+        QCOMPARE(fact.rawValue().toString(), localManager.selectedMicrophone());
+        QVERIFY(activeWhenNameChanged);
+        QCOMPARE(spyAvailable.count(), 1);
+        QCOMPARE(spySelectedMic.count(), 1);
+        QCOMPARE(spySelectedIndex.count(), 1);
+        QCOMPARE(spyDeviceActive.count(), 1);
+        QCOMPARE(spyDeviceActive.first().first().toBool(), true);
+        QCOMPARE(spyVoiceActive.count(), 1);
+        QCOMPARE(spyVoiceActive.first().first().toBool(), true);
+    }
+}
+
+void AudioDeviceManagerTest::_testFactClearedReselectsDefault()
+{
+    AudioDeviceManager localManager;
+    Fact fact(0, QStringLiteral("selectedMicrophone"), FactMetaData::valueTypeString, this);
+    localManager.init(&fact);
+
+    if (!localManager.availableMicrophones().isEmpty()) {
+        localManager.setSelectedMicrophone(QStringLiteral("__Temporary_Invalid_Mic__"));
+        QVERIFY(!localManager.isMicrophoneActive());
+
+        QSignalSpy spyActive(&localManager, &AudioDeviceManager::isMicrophoneActiveChanged);
+        QSignalSpy spyIndex(&localManager, &AudioDeviceManager::selectedMicrophoneIndexChanged);
+
+        fact.setRawValue(QString());
+
+        const QString expectedMic =
+            localManager._resolveDefaultDevice(QMediaDevices::defaultAudioInput()).description();
+        QVERIFY(localManager.isMicrophoneActive());
+        QCOMPARE(localManager.selectedMicrophone(), expectedMic);
+        QCOMPARE(fact.rawValue().toString(), localManager.selectedMicrophone());
+        QVERIFY(localManager.selectedMicrophoneIndex() >= 0);
+        QCOMPARE(spyActive.count(), 1);
+        QVERIFY(spyIndex.count() >= 1);
     }
 }
 

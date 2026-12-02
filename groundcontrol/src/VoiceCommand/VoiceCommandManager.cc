@@ -182,6 +182,9 @@ void VoiceCommandManager::init(Fact* pushToTalkKeyFact, Fact* sttSelectedModelFa
         _isEventFilterInstalled = true;
         qCDebug(VoiceCommandManagerLog) << "Global PTT shortcut event filter installed. Key:" << _pushToTalkKey;
     }
+
+    emit microphoneActiveChanged(isMicrophoneActive());
+    emit readyChanged(isReady());
 }
 
 SttConfig VoiceCommandManager::_currentResolvedConfig() const

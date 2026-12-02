@@ -1,5 +1,7 @@
 #include "AudioDeviceManager.h"
 
+#include <QtCore/QTimer>
+
 #include "Fact.h"
 #include "QGCLoggingCategory.h"
 
@@ -12,6 +14,9 @@ AudioDeviceManager::AudioDeviceManager(QObject* parent) : QObject(parent), _medi
     (void) connect(_mediaDevices, &QMediaDevices::audioInputsChanged, this,
                    &AudioDeviceManager::_updateAvailableDevices);
     _updateAvailableDevices();
+    if (_audioInputDevices.isEmpty()) {
+        _scheduleDeferredRefreshIfEmpty();
+    }
 }
 
 AudioDeviceManager::~AudioDeviceManager() {}
@@ -23,10 +28,6 @@ AudioDeviceManager* AudioDeviceManager::instance()
 
 void AudioDeviceManager::init(Fact* selectedMicrophoneFact)
 {
-    if (_selectedMicrophoneFact == selectedMicrophoneFact) {
-        return;
-    }
-
     if (_selectedMicrophoneFact) {
         (void) disconnect(_selectedMicrophoneFact, &Fact::rawValueChanged, this,
                           &AudioDeviceManager::_onFactValueChanged);
@@ -34,15 +35,21 @@ void AudioDeviceManager::init(Fact* selectedMicrophoneFact)
 
     _selectedMicrophoneFact = selectedMicrophoneFact;
 
+    QString requestedName = _selectedMicrophoneName;
     if (_selectedMicrophoneFact) {
         (void) connect(_selectedMicrophoneFact, &Fact::rawValueChanged, this, &AudioDeviceManager::_onFactValueChanged);
-        const QString savedName = _selectedMicrophoneFact->rawValue().toString();
-        if (!savedName.isEmpty()) {
-            _selectedMicrophoneName = savedName;
-        }
+        requestedName = _selectedMicrophoneFact->rawValue().toString().trimmed();
     }
 
-    _updateSelectedDevice();
+    _audioInputDevices = QMediaDevices::audioInputs();
+    qCDebug(AudioDeviceManagerLog) << "Available microphones updated, count:" << _audioInputDevices.count();
+    emit availableMicrophonesChanged();
+
+    _updateSelectedDevice(requestedName, true, true, QMediaDevices::defaultAudioInput());
+
+    if (_audioInputDevices.isEmpty()) {
+        _scheduleDeferredRefreshIfEmpty();
+    }
 }
 
 QStringList AudioDeviceManager::availableMicrophones() const
@@ -61,19 +68,15 @@ QString AudioDeviceManager::selectedMicrophone() const
 
 void AudioDeviceManager::setSelectedMicrophone(const QString& microphone)
 {
-    if (_selectedMicrophoneName == microphone) {
+    const QString trimmed = microphone.trimmed();
+    if (_selectedMicrophoneName == trimmed) {
+        if (_selectedMicrophoneFact && _selectedMicrophoneFact->rawValue().toString() != _selectedMicrophoneName) {
+            _selectedMicrophoneFact->setRawValue(_selectedMicrophoneName);
+        }
         return;
     }
 
-    _selectedMicrophoneName = microphone;
-
-    if (_selectedMicrophoneFact && _selectedMicrophoneFact->rawValue().toString() != microphone) {
-        _selectedMicrophoneFact->setRawValue(microphone);
-    }
-
-    _updateSelectedDevice();
-    emit selectedMicrophoneChanged(_selectedMicrophoneName);
-    emit selectedMicrophoneIndexChanged(selectedMicrophoneIndex());
+    _updateSelectedDevice(trimmed, trimmed.isEmpty(), true, QMediaDevices::defaultAudioInput());
 }
 
 int AudioDeviceManager::selectedMicrophoneIndex() const
@@ -134,12 +137,16 @@ QAudioFormat AudioDeviceManager::preferredAudioFormat() const
 
 void AudioDeviceManager::_updateAvailableDevices()
 {
-    _audioInputDevices = QMediaDevices::audioInputs();
+    _applyAvailableDevices(QMediaDevices::audioInputs(), QMediaDevices::defaultAudioInput());
+}
+
+void AudioDeviceManager::_applyAvailableDevices(const QList<QAudioDevice>& devices, const QAudioDevice& defaultDevice)
+{
+    _audioInputDevices = devices;
     qCDebug(AudioDeviceManagerLog) << "Available microphones updated, count:" << _audioInputDevices.count();
 
-    _updateSelectedDevice();
     emit availableMicrophonesChanged();
-    emit selectedMicrophoneIndexChanged(selectedMicrophoneIndex());
+    _updateSelectedDevice(_selectedMicrophoneName, true, true, defaultDevice);
 }
 
 void AudioDeviceManager::_onFactValueChanged()
@@ -148,57 +155,108 @@ void AudioDeviceManager::_onFactValueChanged()
         return;
     }
 
-    const QString factName = _selectedMicrophoneFact->rawValue().toString();
+    const QString factName = _selectedMicrophoneFact->rawValue().toString().trimmed();
     if (_selectedMicrophoneName != factName) {
-        _selectedMicrophoneName = factName;
-        _updateSelectedDevice();
-        emit selectedMicrophoneChanged(_selectedMicrophoneName);
-        emit selectedMicrophoneIndexChanged(selectedMicrophoneIndex());
+        _updateSelectedDevice(factName, factName.isEmpty(), true, QMediaDevices::defaultAudioInput());
     }
 }
 
-void AudioDeviceManager::_updateSelectedDevice()
+QAudioDevice AudioDeviceManager::_resolveDefaultDevice(const QAudioDevice& defaultDevice) const
 {
+    if (_audioInputDevices.isEmpty()) {
+        return QAudioDevice();
+    }
+
+    if (!defaultDevice.isNull()) {
+        for (const QAudioDevice& device : _audioInputDevices) {
+            if (device.id() == defaultDevice.id()) {
+                return device;
+            }
+        }
+    }
+
+    for (const QAudioDevice& device : _audioInputDevices) {
+        if (device.isDefault()) {
+            return device;
+        }
+    }
+
+    if (!defaultDevice.isNull()) {
+        for (const QAudioDevice& device : _audioInputDevices) {
+            if (device.description() == defaultDevice.description()) {
+                return device;
+            }
+        }
+    }
+
+    return _audioInputDevices.first();
+}
+
+void AudioDeviceManager::_updateSelectedDevice(const QString& requestedName, bool allowFallbackToDefault,
+                                               bool forceIndexSignal, const QAudioDevice& defaultDevice)
+{
+    const QString prevName = _selectedMicrophoneName;
+    const int prevIndex = selectedMicrophoneIndex();
+    const bool prevActive = _isMicrophoneActive;
+
+    QString resolvedName = requestedName.trimmed();
     QAudioDevice matchedDevice;
 
-    if (!_selectedMicrophoneName.isEmpty()) {
+    if (!resolvedName.isEmpty()) {
         for (const QAudioDevice& device : _audioInputDevices) {
-            if (device.description() == _selectedMicrophoneName) {
+            if (device.description() == resolvedName) {
                 matchedDevice = device;
                 break;
             }
         }
-    } else if (!_audioInputDevices.isEmpty()) {
-        const QAudioDevice defaultDevice = QMediaDevices::defaultAudioInput();
-        if (!defaultDevice.isNull()) {
-            for (const QAudioDevice& device : _audioInputDevices) {
-                if (device.id() == defaultDevice.id() || device.description() == defaultDevice.description()) {
-                    matchedDevice = device;
-                    break;
-                }
-            }
-        }
-        if (matchedDevice.isNull()) {
-            matchedDevice = _audioInputDevices.first();
-        }
-
-        _selectedMicrophoneName = matchedDevice.description();
-        if (_selectedMicrophoneFact) {
-            _selectedMicrophoneFact->setRawValue(_selectedMicrophoneName);
-        }
-        emit selectedMicrophoneChanged(_selectedMicrophoneName);
     }
 
-    const bool wasActive = _isMicrophoneActive;
+    if (matchedDevice.isNull() && !_audioInputDevices.isEmpty() && (resolvedName.isEmpty() || allowFallbackToDefault)) {
+        matchedDevice = _resolveDefaultDevice(defaultDevice);
+        resolvedName = matchedDevice.description();
+    }
+
+    _selectedMicrophoneName = resolvedName;
     _selectedDevice = matchedDevice;
     _isMicrophoneActive = !_selectedDevice.isNull();
 
-    qCDebug(AudioDeviceManagerLog) << "Selected device:" << _selectedMicrophoneName << "active:" << _isMicrophoneActive;
+    if (_selectedMicrophoneFact && _selectedMicrophoneFact->rawValue().toString() != _selectedMicrophoneName) {
+        if (_isMicrophoneActive || !allowFallbackToDefault) {
+            _selectedMicrophoneFact->setRawValue(_selectedMicrophoneName);
+        }
+    }
 
-    if (wasActive != _isMicrophoneActive) {
+    const int newIndex = selectedMicrophoneIndex();
+    const bool nameChanged = (prevName != _selectedMicrophoneName);
+    const bool activeChanged = (prevActive != _isMicrophoneActive);
+
+    qCDebug(AudioDeviceManagerLog) << "Selected device:" << _selectedMicrophoneName << "index:" << newIndex
+                                   << "active:" << _isMicrophoneActive;
+
+    if (nameChanged) {
+        emit selectedMicrophoneChanged(_selectedMicrophoneName);
+    }
+    if (forceIndexSignal || nameChanged || prevIndex != newIndex) {
+        emit selectedMicrophoneIndexChanged(newIndex);
+    }
+    if (activeChanged) {
         emit isMicrophoneActiveChanged(_isMicrophoneActive);
     }
     emit specsChanged();
+}
+
+void AudioDeviceManager::_scheduleDeferredRefreshIfEmpty()
+{
+    if (_deferredRefreshScheduled) {
+        return;
+    }
+
+    _deferredRefreshScheduled = true;
+    QTimer::singleShot(0, this, [this]() {
+        if (_audioInputDevices.isEmpty()) {
+            _updateAvailableDevices();
+        }
+    });
 }
 
 QString AudioDeviceManager::_sampleFormatToString(QAudioFormat::SampleFormat format)

@@ -16,4 +16,8 @@ private slots:
     void _testInvalidDeviceState();
     void _testSignalEmissions();
     void _testSpecs();
+    void _testDefaultSelectionOnFreshInit();
+    void _testStaleFactFallbackToDefault();
+    void _testAsyncDeviceArrivalActivatesVoiceCommand();
+    void _testFactClearedReselectsDefault();
 };
