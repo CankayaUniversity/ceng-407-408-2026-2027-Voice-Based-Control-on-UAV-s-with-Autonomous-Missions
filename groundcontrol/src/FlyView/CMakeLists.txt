@@ -71,6 +71,8 @@ qt_add_qml_module(FlyViewModule
         VehicleWarnings.qml
         VirtualJoystick.qml
         VoiceCommandConfirmDialog.qml
+        VoiceCommandExecutionPanel.qml
+        VoiceCommandToast.qml
         VTOLChecklist.qml
     NO_PLUGIN
 )

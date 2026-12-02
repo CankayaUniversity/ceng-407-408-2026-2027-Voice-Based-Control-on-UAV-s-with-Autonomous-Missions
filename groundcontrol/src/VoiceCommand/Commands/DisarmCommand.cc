@@ -4,9 +4,21 @@
 
 DisarmCommand::DisarmCommand(const MissionIntent& intent) : Command(intent) {}
 
-bool DisarmCommand::checkPreCondition(Vehicle* vehicle) const
+bool DisarmCommand::checkPreCondition(Vehicle* vehicle, QString* reason) const
 {
-    return available(vehicle) && vehicle->armed() && !vehicle->flying();
+    if (!checkAvailable(vehicle, reason)) {
+        return false;
+    }
+
+    if (!vehicle->armed()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is already disarmed"));
+    }
+
+    if (vehicle->flying()) {
+        return failPreCondition(reason, QStringLiteral("Cannot disarm while vehicle is flying"));
+    }
+
+    return true;
 }
 
 bool DisarmCommand::execute(Vehicle* vehicle)

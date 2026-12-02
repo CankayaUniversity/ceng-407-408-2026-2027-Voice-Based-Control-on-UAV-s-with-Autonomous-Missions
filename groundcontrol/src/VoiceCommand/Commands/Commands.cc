@@ -61,15 +61,53 @@ Command::~Command()
     QObject::disconnect(_ackConnection);
 }
 
+bool Command::failPreCondition(QString* reason, const QString& message)
+{
+    if (reason) {
+        *reason = message;
+    }
+
+    return false;
+}
+
+bool Command::checkAvailable(Vehicle* vehicle, QString* reason) const
+{
+    if (!vehicle) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is not available"));
+    }
+
+    if (_intent.targetVehicleId != -1 && _intent.targetVehicleId != vehicle->id()) {
+        return failPreCondition(reason, QStringLiteral("Target vehicle does not match active vehicle"));
+    }
+
+    if (!vehicle->vehicleLinkManager() || !vehicle->vehicleLinkManager()->primaryLink().lock()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle link is not connected"));
+    }
+
+    return true;
+}
+
+bool Command::checkGuided(Vehicle* vehicle, QString* reason) const
+{
+    if (!checkAvailable(vehicle, reason)) {
+        return false;
+    }
+
+    if (!vehicle->supports() || !vehicle->supports()->guidedMode() || !vehicle->firmwarePlugin()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle does not support guided mode"));
+    }
+
+    return true;
+}
+
 bool Command::available(Vehicle* vehicle) const
 {
-    return vehicle && (_intent.targetVehicleId == -1 || _intent.targetVehicleId == vehicle->id()) &&
-           vehicle->vehicleLinkManager() && vehicle->vehicleLinkManager()->primaryLink().lock();
+    return checkAvailable(vehicle, nullptr);
 }
 
 bool Command::guided(Vehicle* vehicle) const
 {
-    return available(vehicle) && vehicle->supports() && vehicle->supports()->guidedMode() && vehicle->firmwarePlugin();
+    return checkGuided(vehicle, nullptr);
 }
 
 bool Command::dispatchedTo(Vehicle* vehicle) const
@@ -81,6 +119,13 @@ void Command::dispatched(Vehicle* vehicle)
 {
     _vehicle = vehicle;
     _dispatched = true;
+}
+
+void Command::pauseIfFlying(Vehicle* vehicle) const
+{
+    if (dispatchedTo(vehicle) && vehicle->flying() && vehicle->supports() && vehicle->supports()->pauseVehicle()) {
+        vehicle->pauseVehicle();
+    }
 }
 
 MAV_CMD Command::guidedChangeAckCommand(Vehicle* vehicle)
@@ -120,4 +165,11 @@ bool Command::acknowledgedBy(Vehicle* vehicle) const
 bool Command::isFailed(Vehicle* vehicle) const
 {
     return vehicle && _dispatched && _vehicle == vehicle && _ackFailed;
+}
+
+void Command::cancel(Vehicle* vehicle)
+{
+    Q_UNUSED(vehicle);
+    QObject::disconnect(_ackConnection);
+    _awaitingAck = false;
 }

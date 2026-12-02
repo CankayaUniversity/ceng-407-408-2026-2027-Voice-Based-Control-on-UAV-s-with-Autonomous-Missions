@@ -5,9 +5,21 @@
 
 LandCommand::LandCommand(const MissionIntent& intent) : Command(intent) {}
 
-bool LandCommand::checkPreCondition(Vehicle* vehicle) const
+bool LandCommand::checkPreCondition(Vehicle* vehicle, QString* reason) const
 {
-    return guided(vehicle) && vehicle->armed() && vehicle->flying();
+    if (!checkGuided(vehicle, reason)) {
+        return false;
+    }
+
+    if (!vehicle->armed()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is not armed"));
+    }
+
+    if (!vehicle->flying()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is not flying"));
+    }
+
+    return true;
 }
 
 bool LandCommand::execute(Vehicle* vehicle)
@@ -33,4 +45,10 @@ bool LandCommand::checkPostCondition(Vehicle* vehicle) const
 bool LandCommand::isCompleted(Vehicle* vehicle) const
 {
     return dispatchedTo(vehicle) && !vehicle->flying();
+}
+
+void LandCommand::cancel(Vehicle* vehicle)
+{
+    // Safety maneuver: do not interrupt landing back into hover on sequence abort or cancellation.
+    Command::cancel(vehicle);
 }

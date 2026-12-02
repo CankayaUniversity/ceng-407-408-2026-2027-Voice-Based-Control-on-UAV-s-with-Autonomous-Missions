@@ -89,7 +89,7 @@
             "shortDesc": "Enable GPU acceleration for speech recognition if available.",
             "longDesc": "Uses GPU hardware acceleration for STT inference when supported, automatically falling back to CPU if unavailable.",
             "type": "bool",
-            "default": false,
+            "default": true,
             "label": "GPU Acceleration",
             "keywords": "voice,stt,gpu,acceleration,hardware"
         }

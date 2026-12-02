@@ -28,12 +28,30 @@ bool ChangeAltitudeCommand::hasValidParameters() const
                                                  std::isfinite(maxAltitude) ? maxAltitude : 120.0);
 }
 
-bool ChangeAltitudeCommand::checkPreCondition(Vehicle* vehicle) const
+bool ChangeAltitudeCommand::checkPreCondition(Vehicle* vehicle, QString* reason) const
 {
-    return guided(vehicle) && vehicle->armed() && vehicle->flying() &&
-           vehicle->altitudeRelative()->rawValue().isValid() &&
-           std::isfinite(vehicle->altitudeRelative()->rawValue().toDouble()) && vehicle->homePosition().isValid() &&
-           std::isfinite(vehicle->homePosition().altitude());
+    if (!checkGuided(vehicle, reason)) {
+        return false;
+    }
+
+    if (!vehicle->armed()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is not armed"));
+    }
+
+    if (!vehicle->flying()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is not flying"));
+    }
+
+    if (!vehicle->altitudeRelative()->rawValue().isValid() ||
+        !std::isfinite(vehicle->altitudeRelative()->rawValue().toDouble())) {
+        return failPreCondition(reason, QStringLiteral("Vehicle relative altitude telemetry is unavailable"));
+    }
+
+    if (!vehicle->homePosition().isValid() || !std::isfinite(vehicle->homePosition().altitude())) {
+        return failPreCondition(reason, QStringLiteral("Vehicle home position is unavailable"));
+    }
+
+    return true;
 }
 
 bool ChangeAltitudeCommand::execute(Vehicle* vehicle)
@@ -74,4 +92,10 @@ bool ChangeAltitudeCommand::isCompleted(Vehicle* vehicle) const
 
     const double altitude = vehicle->altitudeRelative()->rawValue().toDouble();
     return std::isfinite(altitude) && std::abs(altitude - _target) <= 0.5;
+}
+
+void ChangeAltitudeCommand::cancel(Vehicle* vehicle)
+{
+    Command::cancel(vehicle);
+    pauseIfFlying(vehicle);
 }

@@ -18,7 +18,11 @@ namespace {
 class FutureCommand final : public VoiceCommandInterface
 {
 public:
-    bool checkPreCondition(Vehicle* vehicle) const override { return vehicle != nullptr; }
+    bool checkPreCondition(Vehicle* vehicle, QString* reason = nullptr) const override
+    {
+        Q_UNUSED(reason);
+        return vehicle != nullptr;
+    }
 
     bool execute(Vehicle* vehicle) override { return vehicle != nullptr; }
 
@@ -41,7 +45,7 @@ public:
 
     using Command::guidedChangeAckCommand;
 
-    bool checkPreCondition(Vehicle*) const override { return false; }
+    bool checkPreCondition(Vehicle*, QString* = nullptr) const override { return false; }
 
     bool execute(Vehicle*) override { return false; }
 
@@ -224,15 +228,15 @@ void VoiceCommandInterfaceTest::_testAltitude()
 
 void VoiceCommandInterfaceTest::_testRejectedAltitudeAck()
 {
-    auto arm = makeVoiceCommand({.action = VoiceCommandAction::Arm});
+    auto arm = makeVoiceCommand(makeIntent(VoiceCommandAction::Arm));
     QVERIFY(arm->execute(vehicle()));
     QTRY_VERIFY_WITH_TIMEOUT(arm->checkPostCondition(vehicle()), 5000);
     vehicle()->_setFlying(true);
     vehicle()->altitudeRelative()->setRawValue(5.0);
     QGeoCoordinate home(47.0, 8.0, 95.0);
     vehicle()->_setHomePosition(home);
-    auto altitude = makeVoiceCommand(
-        {.action = VoiceCommandAction::ChangeAltitude, .parameters = {{QStringLiteral("altitude"), 10.0}}});
+    auto altitude =
+        makeVoiceCommand(makeIntent(VoiceCommandAction::ChangeAltitude, {{QStringLiteral("altitude"), 10.0}}));
     ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg,
                      QRegularExpression(QStringLiteral("Reposition .* command not supported")));
     QVERIFY(altitude->execute(vehicle()));
@@ -388,6 +392,190 @@ void VoiceCommandInterfaceTest::_testFlightModeActions()
     QVERIFY(!hold->checkPostCondition(vehicle()));
     vehicle()->setFlightMode(vehicle()->firmwarePlugin()->pauseFlightMode());
     QTRY_VERIFY_WITH_TIMEOUT(hold->checkPostCondition(vehicle()), 5000);
+}
+
+void VoiceCommandInterfaceTest::_testPreConditionReasons()
+{
+    QString reason;
+
+    auto arm = makeVoiceCommand(makeIntent(VoiceCommandAction::Arm));
+    QVERIFY(!arm->checkPreCondition(nullptr, &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is not available"));
+
+    auto wrongVehicle = makeVoiceCommand(makeIntent(VoiceCommandAction::Arm, {}, vehicle()->id() + 1));
+    reason.clear();
+    QVERIFY(!wrongVehicle->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Target vehicle does not match active vehicle"));
+
+    auto disarm = makeVoiceCommand(makeIntent(VoiceCommandAction::Disarm));
+    reason.clear();
+    QVERIFY(!disarm->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is already disarmed"));
+
+    auto takeoff = makeVoiceCommand(makeIntent(VoiceCommandAction::Takeoff));
+    reason.clear();
+    QVERIFY(!takeoff->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is not armed"));
+
+    auto land = makeVoiceCommand(makeIntent(VoiceCommandAction::Land));
+    reason.clear();
+    QVERIFY(!land->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is not armed"));
+
+    auto hold = makeVoiceCommand(makeIntent(VoiceCommandAction::Hold));
+    reason.clear();
+    QVERIFY(!hold->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is not armed"));
+
+    auto rtl = makeVoiceCommand(makeIntent(VoiceCommandAction::ReturnToLaunch));
+    reason.clear();
+    QVERIFY(!rtl->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is not armed"));
+
+    auto altitude =
+        makeVoiceCommand(makeIntent(VoiceCommandAction::ChangeAltitude, {{QStringLiteral("altitude"), 10.0}}));
+    reason.clear();
+    QVERIFY(!altitude->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is not armed"));
+
+    auto heading = makeVoiceCommand(makeIntent(VoiceCommandAction::ChangeHeading, {{QStringLiteral("heading"), 90.0}}));
+    reason.clear();
+    QVERIFY(!heading->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is not armed"));
+
+    auto move =
+        makeVoiceCommand(makeIntent(VoiceCommandAction::Move, {{QStringLiteral("direction"), QStringLiteral("forward")},
+                                                               {QStringLiteral("distance"), 5.0}}));
+    reason.clear();
+    QVERIFY(!move->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is not armed"));
+
+    QVERIFY(arm->execute(vehicle()));
+    QTRY_VERIFY_WITH_TIMEOUT(arm->checkPostCondition(vehicle()), 5000);
+
+    reason.clear();
+    QVERIFY(!arm->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is already armed"));
+
+    reason.clear();
+    QVERIFY(!land->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is not flying"));
+
+    reason.clear();
+    QVERIFY(!hold->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is not flying"));
+
+    reason.clear();
+    QVERIFY(!rtl->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is not flying"));
+
+    reason.clear();
+    QVERIFY(!move->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is not flying"));
+
+    vehicle()->altitudeAMSL()->setRawValue(qQNaN());
+    reason.clear();
+    QVERIFY(!takeoff->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle altitude telemetry is unavailable"));
+
+    vehicle()->_setFlying(true);
+    reason.clear();
+    QVERIFY(!disarm->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Cannot disarm while vehicle is flying"));
+
+    vehicle()->altitudeRelative()->setRawValue(qQNaN());
+    reason.clear();
+    QVERIFY(!altitude->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle relative altitude telemetry is unavailable"));
+
+    vehicle()->heading()->setRawValue(qQNaN());
+    reason.clear();
+    QVERIFY(!heading->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle heading telemetry is unavailable"));
+}
+
+void VoiceCommandInterfaceTest::_testCancellationContract()
+{
+    auto arm = makeVoiceCommand(makeIntent(VoiceCommandAction::Arm));
+    QVERIFY(arm->execute(vehicle()));
+    QTRY_VERIFY_WITH_TIMEOUT(arm->checkPostCondition(vehicle()), 5000);
+    arm->cancel(vehicle());
+
+    vehicle()->altitudeAMSL()->setRawValue(100.0);
+    auto takeoff = makeVoiceCommand(makeIntent(VoiceCommandAction::Takeoff, {{VoiceCommandParam::altitude(), 10.0}}));
+    QVERIFY(takeoff->execute(vehicle()));
+    vehicle()->_setFlying(true);
+    ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg,
+                     QRegularExpression(QStringLiteral("Reposition .* command not supported")));
+    mockLink()->clearReceivedMavlinkMessageCounts();
+    takeoff->cancel(vehicle());
+    QTRY_VERIFY_WITH_TIMEOUT(mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_COMMAND_INT) +
+                                     mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_COMMAND_LONG) >
+                                 0,
+                             1000);
+    QTRY_VERIFY_WITH_TIMEOUT(!vehicle()->isMavCommandPending(vehicle()->defaultComponentId(), MAV_CMD_DO_REPOSITION),
+                             3000);
+
+    vehicle()->altitudeRelative()->setRawValue(5.0);
+    QGeoCoordinate home(47.0, 8.0, 95.0);
+    vehicle()->_setHomePosition(home);
+    auto altitude =
+        makeVoiceCommand(makeIntent(VoiceCommandAction::ChangeAltitude, {{QStringLiteral("altitude"), 15.0}}));
+    QVERIFY(altitude->execute(vehicle()));
+    QTRY_VERIFY_WITH_TIMEOUT(!vehicle()->isMavCommandPending(vehicle()->defaultComponentId(), MAV_CMD_DO_REPOSITION),
+                             3000);
+    mockLink()->clearReceivedMavlinkMessageCounts();
+    altitude->cancel(vehicle());
+    QTRY_VERIFY_WITH_TIMEOUT(mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_COMMAND_INT) +
+                                     mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_COMMAND_LONG) >
+                                 0,
+                             1000);
+    QTRY_VERIFY_WITH_TIMEOUT(!vehicle()->isMavCommandPending(vehicle()->defaultComponentId(), MAV_CMD_DO_REPOSITION),
+                             3000);
+
+    QTRY_VERIFY_WITH_TIMEOUT(vehicle()->coordinate().isValid(), 10000);
+    auto heading = makeVoiceCommand(makeIntent(VoiceCommandAction::ChangeHeading, {{QStringLiteral("heading"), 90.0}}));
+    QVERIFY(heading->execute(vehicle()));
+    QTRY_VERIFY_WITH_TIMEOUT(!vehicle()->isMavCommandPending(vehicle()->defaultComponentId(), MAV_CMD_DO_REPOSITION),
+                             3000);
+    mockLink()->clearReceivedMavlinkMessageCounts();
+    heading->cancel(vehicle());
+    QTRY_VERIFY_WITH_TIMEOUT(mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_COMMAND_INT) +
+                                     mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_COMMAND_LONG) >
+                                 0,
+                             1000);
+    QTRY_VERIFY_WITH_TIMEOUT(!vehicle()->isMavCommandPending(vehicle()->defaultComponentId(), MAV_CMD_DO_REPOSITION),
+                             3000);
+
+    // Safety maneuvers (Land / RTL) must not issue pauseVehicle() when cancelled.
+    auto land = makeVoiceCommand(makeIntent(VoiceCommandAction::Land));
+    QVERIFY(land->execute(vehicle()));
+    QTRY_VERIFY_WITH_TIMEOUT(land->checkPostCondition(vehicle()), 5000);
+    mockLink()->clearReceivedMavlinkMessageCounts();
+    land->cancel(vehicle());
+    QCOMPARE(mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_COMMAND_INT), 0);
+    QCOMPARE(mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_COMMAND_LONG), 0);
+
+    auto rtl = makeVoiceCommand(makeIntent(VoiceCommandAction::ReturnToLaunch));
+    QVERIFY(rtl->execute(vehicle()));
+    QTRY_VERIFY_WITH_TIMEOUT(rtl->checkPostCondition(vehicle()), 5000);
+    mockLink()->clearReceivedMavlinkMessageCounts();
+    rtl->cancel(vehicle());
+    QCOMPARE(mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_COMMAND_INT), 0);
+    QCOMPARE(mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_COMMAND_LONG), 0);
+
+    auto move =
+        makeVoiceCommand(makeIntent(VoiceCommandAction::Move, {{QStringLiteral("direction"), QStringLiteral("north")},
+                                                               {QStringLiteral("distance"), 5.0},
+                                                               {QStringLiteral("speed"), 2.0}}));
+    QVERIFY(move->execute(vehicle()));
+    QTRY_VERIFY_WITH_TIMEOUT(mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_SET_POSITION_TARGET_LOCAL_NED) >= 1,
+                             1000);
+    move->cancel(vehicle());
+    mockLink()->clearReceivedMavlinkMessageCounts();
+    QVERIFY(!move->isCompleted(vehicle()));
+    QCOMPARE(mockLink()->receivedMavlinkMessageCount(MAVLINK_MSG_ID_SET_POSITION_TARGET_LOCAL_NED), 0);
+    move.reset();
 }
 
 UT_REGISTER_TEST(VoiceCommandInterfaceTest, TestLabel::Unit, TestLabel::Vehicle)

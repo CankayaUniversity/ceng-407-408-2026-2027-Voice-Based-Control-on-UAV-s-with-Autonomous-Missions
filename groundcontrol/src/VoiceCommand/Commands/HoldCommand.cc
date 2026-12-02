@@ -6,9 +6,25 @@
 
 HoldCommand::HoldCommand(const MissionIntent& intent) : Command(intent) {}
 
-bool HoldCommand::checkPreCondition(Vehicle* vehicle) const
+bool HoldCommand::checkPreCondition(Vehicle* vehicle, QString* reason) const
 {
-    return guided(vehicle) && vehicle->supports()->pauseVehicle() && vehicle->armed() && vehicle->flying();
+    if (!checkGuided(vehicle, reason)) {
+        return false;
+    }
+
+    if (!vehicle->supports()->pauseVehicle()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle does not support hold/pause"));
+    }
+
+    if (!vehicle->armed()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is not armed"));
+    }
+
+    if (!vehicle->flying()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is not flying"));
+    }
+
+    return true;
 }
 
 bool HoldCommand::execute(Vehicle* vehicle)
