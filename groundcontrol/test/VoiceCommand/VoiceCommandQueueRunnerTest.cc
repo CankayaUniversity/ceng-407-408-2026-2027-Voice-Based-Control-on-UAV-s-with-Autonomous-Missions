@@ -177,11 +177,15 @@ void VoiceCommandQueueRunnerTest::_testNoPostConditionResolvesOnDispatch()
                                              []() { return false; }, []() { return false; }, StubCommand::Check{},
                                              QString{}, StubCommand::CancelCallback{}, false);
     });
+    QSignalSpy completed(&runner, &VoiceCommandQueueRunner::stepCompleted);
     QSignalSpy finished(&runner, &VoiceCommandQueueRunner::sequenceFinished);
     QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
     runner.start({intent(VoiceCommandAction::Arm), intent(VoiceCommandAction::Hold)}, vehicle());
     QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
     QCOMPARE(dispatches, 2);
+    QCOMPARE(completed.count(), 2);
+    QCOMPARE(completed.at(0).at(0).toInt(), 0);
+    QCOMPARE(completed.at(1).at(0).toInt(), 1);
     QCOMPARE(failed.count(), 0);
     QVERIFY(!runner.isRunning());
 }

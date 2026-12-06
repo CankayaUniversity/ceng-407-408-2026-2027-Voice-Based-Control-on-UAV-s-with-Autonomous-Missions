@@ -105,6 +105,12 @@ void VoiceCommandQueueRunner::_startNext()
         return;
     }
 
+    if (_index < 0 || _index >= _intents.size()) {
+        _clear(false);
+        emit sequenceFinished();
+        return;
+    }
+
     _command = _builder(_intents.at(_index));
     if (!_command) {
         _fail(tr("Unsupported voice command"));
@@ -142,16 +148,26 @@ void VoiceCommandQueueRunner::_startNext()
         return;
     }
 
-    if (!_running) {
+    if (!_running || generation != _generation) {
         return;
     }
 
     if (!_command->hasPostCondition()) {
+        const int completedIndex = _index;
         _command.reset();
+
+        emit stepCompleted(completedIndex);
+        if (!_running || generation != _generation) {
+            return;
+        }
+
+        if (_isCommandsFinished()) {
+            return;
+        }
+
         ++_index;
-        const quint64 hasPostConditionGeneration = _generation;
-        QTimer::singleShot(0, this, [this, hasPostConditionGeneration]() {
-            if (_running && hasPostConditionGeneration == _generation) {
+        QTimer::singleShot(0, this, [this, generation]() {
+            if (_running && generation == _generation) {
                 _startNext();
             }
         });
