@@ -68,8 +68,9 @@ void OnnxSttEngineTest::_testManifestResolution()
         QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/tokens.txt")));
         QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/encoder.int8.onnx")));
         QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/decoder.int8.onnx")));
-        QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/manifest.json"),
-                               R"({"architecture":"whisper","encoder":"encoder.int8.onnx","decoder":"decoder.int8.onnx","tokens":"tokens.txt","language":"tr"})"));
+        QVERIFY(writeDummyFile(
+            bundlePath + QStringLiteral("/manifest.json"),
+            R"({"architecture":"whisper","encoder":"encoder.int8.onnx","decoder":"decoder.int8.onnx","tokens":"tokens.txt","language":"tr"})"));
 
         OnnxSttModelSpec spec;
         QString err;
@@ -86,8 +87,9 @@ void OnnxSttEngineTest::_testManifestResolution()
         QVERIFY(QDir().mkpath(bundlePath));
         QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/tokens.txt")));
         QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/model.int8.onnx")));
-        QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/manifest.json"),
-                               R"({"architecture":"sense_voice","model":"model.int8.onnx","tokens":"tokens.txt","use_itn":true})"));
+        QVERIFY(writeDummyFile(
+            bundlePath + QStringLiteral("/manifest.json"),
+            R"({"architecture":"sense_voice","model":"model.int8.onnx","tokens":"tokens.txt","use_itn":true})"));
 
         OnnxSttModelSpec spec;
         QVERIFY(OnnxSttEngine::resolveModelSpec(bundlePath, spec));
@@ -105,8 +107,9 @@ void OnnxSttEngineTest::_testManifestResolution()
         QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/encode.int8.onnx")));
         QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/uncached_decode.int8.onnx")));
         QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/cached_decode.int8.onnx")));
-        QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/manifest.json"),
-                               R"({"architecture":"moonshine","preprocessor":"preprocess.onnx","encoder":"encode.int8.onnx","uncached_decoder":"uncached_decode.int8.onnx","cached_decoder":"cached_decode.int8.onnx"})"));
+        QVERIFY(writeDummyFile(
+            bundlePath + QStringLiteral("/manifest.json"),
+            R"({"architecture":"moonshine","preprocessor":"preprocess.onnx","encoder":"encode.int8.onnx","uncached_decoder":"uncached_decode.int8.onnx","cached_decoder":"cached_decode.int8.onnx"})"));
 
         OnnxSttModelSpec spec;
         QVERIFY(OnnxSttEngine::resolveModelSpec(bundlePath, spec));
@@ -124,8 +127,9 @@ void OnnxSttEngineTest::_testManifestResolution()
         QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/encoder.int8.onnx")));
         QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/decoder.int8.onnx")));
         QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/joiner.int8.onnx")));
-        QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/manifest.json"),
-                               R"({"architecture":"nemo_transducer","encoder":"encoder.int8.onnx","decoder":"decoder.int8.onnx","joiner":"joiner.int8.onnx"})"));
+        QVERIFY(writeDummyFile(
+            bundlePath + QStringLiteral("/manifest.json"),
+            R"({"architecture":"nemo_transducer","encoder":"encoder.int8.onnx","decoder":"decoder.int8.onnx","joiner":"joiner.int8.onnx"})"));
 
         OnnxSttModelSpec spec;
         QVERIFY(OnnxSttEngine::resolveModelSpec(bundlePath, spec));
@@ -140,8 +144,9 @@ void OnnxSttEngineTest::_testManifestResolution()
         QVERIFY(QDir().mkpath(bundlePath));
         QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/tokens.txt")));
         QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/model.int8.onnx")));
-        QVERIFY(writeDummyFile(bundlePath + QStringLiteral("/manifest.json"),
-                               R"({"architecture":"zipformer_ctc","model":"model.int8.onnx","decoding_method":"modified_beam_search"})"));
+        QVERIFY(writeDummyFile(
+            bundlePath + QStringLiteral("/manifest.json"),
+            R"({"architecture":"zipformer_ctc","model":"model.int8.onnx","decoding_method":"modified_beam_search"})"));
 
         OnnxSttModelSpec spec;
         QVERIFY(OnnxSttEngine::resolveModelSpec(bundlePath, spec));
