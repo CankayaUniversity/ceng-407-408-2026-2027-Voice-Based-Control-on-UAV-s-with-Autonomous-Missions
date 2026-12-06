@@ -68,13 +68,15 @@ private:
 
     /// Returns true if the pinned vehicle still exists and remains the active vehicle.
     bool _vehicleAvailable() const;
+
+    /// Disconnects all active vehicle telemetry signal connections used during command evaluation.
     void _disconnectTelemetry();
 
     /// Resets queue state and timers; if cancelActiveCommand is true, invokes cancel() on the active command first.
     void _clear(bool cancelActiveCommand = false);
 
-    /// Checks whether the final intent in the sequence just finished; if so, clears state and emits sequenceFinished.
-    bool _isCommandsFinished();
+    /// Finalizes the active step, emits stepCompleted, and either finishes the sequence or schedules the next step.
+    void _completeCurrentStep(quint64 generation);
 
     /// Approved command intents queued for sequential execution.
     QList<MissionIntent> _intents;
@@ -97,10 +99,10 @@ private:
     /// Single-shot watchdog bounding total physical maneuver duration before timing out.
     QTimer _completionTimer;
 
-    // Post condition timeout check timer
+    /// Elapsed timer enforcing the post-condition transition timeout.
     QElapsedTimer _postConditionElapsed;
 
-    // List that consist active telemetry listening connections while needed
+    /// Active vehicle telemetry signal connections retained while evaluating the current command.
     QList<QMetaObject::Connection> _telemetryConnections;
 
     /// Zero-based index of the currently executing step inside _intents.

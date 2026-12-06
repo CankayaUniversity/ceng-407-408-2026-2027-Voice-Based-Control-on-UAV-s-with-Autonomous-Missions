@@ -8,6 +8,10 @@
 
 namespace {
 
+constexpr int kPollIntervalMs = 100;
+constexpr int kPostConditionTimeoutMs = 3000;
+constexpr int kDefaultCompletionTimeoutMs = 60000;
+
 QString commandDisplayName(const MissionIntent& intent)
 {
     const QString summary = intent.displaySummary.trimmed();
@@ -20,14 +24,14 @@ VoiceCommandQueueRunner::VoiceCommandQueueRunner(QObject* parent) : QObject(pare
 {
     _builder = [](const MissionIntent& intent) { return VoiceCommandFactory::create(intent); };
 
-    _pollTimer.setInterval(100);
+    _pollTimer.setInterval(kPollIntervalMs);
 
     _postConditionTimer.setSingleShot(true);
     _postConditionTimer.setTimerType(Qt::PreciseTimer);
-    _postConditionTimer.setInterval(3000);
+    _postConditionTimer.setInterval(kPostConditionTimeoutMs);
 
     _completionTimer.setSingleShot(true);
-    _completionTimer.setInterval(60000);
+    _completionTimer.setInterval(kDefaultCompletionTimeoutMs);
 
     (void) connect(&_pollTimer, &QTimer::timeout, this, &VoiceCommandQueueRunner::_evaluate);
 
@@ -98,14 +102,21 @@ bool VoiceCommandQueueRunner::_vehicleAvailable() const
 
 void VoiceCommandQueueRunner::_startNext()
 {
-    if (!_running || !_vehicleAvailable()) {
-        if (_running) {
-            _fail(tr("Vehicle is not available"));
-        }
+    if (!_running) {
         return;
     }
 
-    if (_index < 0 || _index >= _intents.size()) {
+    if (!_vehicleAvailable()) {
+        _fail(tr("Vehicle is not available"));
+        return;
+    }
+
+    if (_index < 0) {
+        _fail(tr("Invalid voice command queue index"));
+        return;
+    }
+
+    if (_index >= _intents.size()) {
         _clear(false);
         emit sequenceFinished();
         return;
@@ -125,9 +136,7 @@ void VoiceCommandQueueRunner::_startNext()
     }
 
     if (!_vehicleAvailable()) {
-        if (_running) {
-            _fail(tr("Vehicle is not available"));
-        }
+        _fail(tr("Vehicle is not available"));
         return;
     }
 
@@ -143,34 +152,18 @@ void VoiceCommandQueueRunner::_startNext()
         return;
     }
 
-    if (!_command->execute(_vehicle)) {
-        _fail(tr("%1 command is failed while executing").arg(commandDisplayName(_intents.at(_index))));
-        return;
-    }
-
+    const bool executed = _command->execute(_vehicle);
     if (!_running || generation != _generation) {
         return;
     }
 
+    if (!executed) {
+        _fail(tr("%1 command is failed while executing").arg(commandDisplayName(_intents.at(_index))));
+        return;
+    }
+
     if (!_command->hasPostCondition()) {
-        const int completedIndex = _index;
-        _command.reset();
-
-        emit stepCompleted(completedIndex);
-        if (!_running || generation != _generation) {
-            return;
-        }
-
-        if (_isCommandsFinished()) {
-            return;
-        }
-
-        ++_index;
-        QTimer::singleShot(0, this, [this, generation]() {
-            if (_running && generation == _generation) {
-                _startNext();
-            }
-        });
+        _completeCurrentStep(generation);
         return;
     }
 
@@ -188,27 +181,23 @@ void VoiceCommandQueueRunner::_startNext()
 
 void VoiceCommandQueueRunner::_evaluate()
 {
-    // Is Command running ?
-    if (!_running) {
+    if (!_running || !_command) {
         return;
     }
 
-    // Is there Active Vehicle ?
     if (!_vehicleAvailable()) {
         _fail(tr("Vehicle is not available"));
         return;
     }
 
-    // Is Command failed or not ? Failling
     if (_command->isFailed(_vehicle)) {
         _fail(tr("%1 command is failed while executing").arg(commandDisplayName(_intents.at(_index))));
         return;
     }
 
-    // Is command post-condition is satisfied ?
     if (!_postConditionSatisfied) {
-        if (_postConditionElapsed.elapsed() > 3000) {
-            _fail(tr("%1 command is failed while executing").arg(_intents.at(_index).displaySummary));
+        if (_postConditionElapsed.elapsed() > kPostConditionTimeoutMs) {
+            _fail(tr("%1 command is failed while executing").arg(commandDisplayName(_intents.at(_index))));
             return;
         }
         if (!_command->checkPostCondition(_vehicle)) {
@@ -220,14 +209,18 @@ void VoiceCommandQueueRunner::_evaluate()
         _completionTimer.start();
     }
 
-    // Is command completion is satisfied ?
     if (!_command->isCompleted(_vehicle)) {
         return;
     }
 
+    _completeCurrentStep(_generation);
+}
+
+void VoiceCommandQueueRunner::_completeCurrentStep(quint64 generation)
+{
     const int completedIndex = _index;
-    const quint64 generation = _generation;
     _pollTimer.stop();
+    _postConditionTimer.stop();
     _completionTimer.stop();
     _disconnectTelemetry();
     _command.reset();
@@ -237,12 +230,12 @@ void VoiceCommandQueueRunner::_evaluate()
         return;
     }
 
-    // Checks commands in list finished
-    if (_isCommandsFinished()) {
+    if (_index + 1 >= _intents.size()) {
+        _clear(false);
+        emit sequenceFinished();
         return;
     }
 
-    // Starts next command in list
     ++_index;
     QTimer::singleShot(0, this, [this, generation]() {
         if (_running && generation == _generation) {
@@ -266,11 +259,11 @@ void VoiceCommandQueueRunner::_clear(bool cancelActiveCommand)
     _pollTimer.stop();
     _postConditionTimer.stop();
     _completionTimer.stop();
+    _disconnectTelemetry();
 
     QPointer<Vehicle> activeVehicle = _vehicle;
     std::unique_ptr<VoiceCommandInterface> activeCommand = std::move(_command);
 
-    _command.reset();
     _intents.clear();
     _vehicle.clear();
     _index = 0;
@@ -279,8 +272,6 @@ void VoiceCommandQueueRunner::_clear(bool cancelActiveCommand)
     if (cancelActiveCommand && activeCommand) {
         activeCommand->cancel(activeVehicle);
     }
-
-    activeCommand.reset();
 }
 
 void VoiceCommandQueueRunner::cancel()
@@ -296,16 +287,4 @@ void VoiceCommandQueueRunner::_fail(const QString& message)
     _clear(true);
 
     emit sequenceFailed(index, message);
-}
-
-bool VoiceCommandQueueRunner::_isCommandsFinished()
-{
-    if (_index + 1 >= _intents.size()) {
-        _clear(false);
-
-        emit sequenceFinished();
-        return true;
-    }
-
-    return false;
 }
