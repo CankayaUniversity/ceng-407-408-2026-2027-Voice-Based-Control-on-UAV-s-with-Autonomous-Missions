@@ -20,4 +20,7 @@ private slots:
     void _testPreConditionFailureIncludesReason();
     void _testExecuteFailureAbortsAndFlushesQueue();
     void _testAbortCancelsActiveCommand();
+    void _testNoPostConditionSingleStepAndMixedSequence();
+    void _testReentrancyOnStepCompletedAndExecute();
+    void _testClearDisconnectsTelemetryOnCancelAndFailure();
 };
