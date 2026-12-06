@@ -31,17 +31,17 @@ target_sources(${CMAKE_PROJECT_NAME}
         Commands/VoiceCommandFactory.h
         Commands/VoiceCommandInterface.cc
         Commands/VoiceCommandInterface.h
-        DeterministicMatcher.cc
-        DeterministicMatcher.h
-        IntentParserInterface.h
+        NLU/DeterministicMatcher.cc
+        NLU/DeterministicMatcher.h
+        NLU/IntentParserInterface.h
         MissionIntent.h
-        SpeechToTextInterface.h
-        SttEngineFactory.cc
-        SttEngineFactory.h
-        SttModelManager.cc
-        SttModelManager.h
-        SttModelResolver.cc
-        SttModelResolver.h
+        STT/SpeechToTextInterface.h
+        STT/SttEngineFactory.cc
+        STT/SttEngineFactory.h
+        STT/SttModelManager.cc
+        STT/SttModelManager.h
+        STT/SttModelResolver.cc
+        STT/SttModelResolver.h
         VehicleStateSnapshot.h
         VoiceCommandManager.cc
         VoiceCommandManager.h
@@ -49,8 +49,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         VoiceCommandQueueRunner.h
         VoiceCommandWorker.cc
         VoiceCommandWorker.h
-        WhisperEngine.cc
-        WhisperEngine.h
+        STT/WhisperEngine.cc
+        STT/WhisperEngine.h
 )
 
 target_include_directories(${CMAKE_PROJECT_NAME}
@@ -122,8 +122,8 @@ if(QGC_ENABLE_ONNXRUNTIME)
 
     target_sources(${CMAKE_PROJECT_NAME}
         PRIVATE
-            OnnxRuntimeHelper.cc
-            OnnxRuntimeHelper.h
+            Runtime/OnnxRuntimeHelper.cc
+            Runtime/OnnxRuntimeHelper.h
     )
 
     target_link_libraries(${CMAKE_PROJECT_NAME}

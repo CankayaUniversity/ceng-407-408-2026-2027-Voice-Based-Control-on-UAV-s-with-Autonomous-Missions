@@ -10,11 +10,11 @@
 #include <cstdint>
 #include <vector>
 
-#include "SpeechToTextInterface.h"
-#include "SttEngineFactory.h"
-#include "SttModelManager.h"
-#include "SttModelResolver.h"
-#include "WhisperEngine.h"
+#include "STT/SpeechToTextInterface.h"
+#include "STT/SttEngineFactory.h"
+#include "STT/SttModelManager.h"
+#include "STT/SttModelResolver.h"
+#include "STT/WhisperEngine.h"
 
 void SttEngineTest::_testSttConfigResolvedThreadCount()
 {

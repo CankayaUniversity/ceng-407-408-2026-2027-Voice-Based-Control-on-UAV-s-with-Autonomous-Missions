@@ -2,7 +2,7 @@
 
 #include <QtCore/QElapsedTimer>
 
-#include "DeterministicMatcher.h"
+#include "NLU/DeterministicMatcher.h"
 
 void DeterministicMatcherTest::_testCoreActions()
 {

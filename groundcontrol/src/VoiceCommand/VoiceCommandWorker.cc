@@ -1,6 +1,6 @@
 #include "VoiceCommandWorker.h"
 
-#include "SttEngineFactory.h"
+#include "STT/SttEngineFactory.h"
 
 VoiceCommandWorker::VoiceCommandWorker(QObject* parent) : QObject(parent) {}
 

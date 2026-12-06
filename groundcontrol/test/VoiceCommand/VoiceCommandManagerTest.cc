@@ -10,8 +10,8 @@
 
 #include "AudioCapture.h"
 #include "AudioDeviceManager.h"
-#include "IntentParserInterface.h"
-#include "SpeechToTextInterface.h"
+#include "NLU/IntentParserInterface.h"
+#include "STT/SpeechToTextInterface.h"
 #include "VoiceCommandManager.h"
 #include "VoiceCommandQueueRunner.h"
 
