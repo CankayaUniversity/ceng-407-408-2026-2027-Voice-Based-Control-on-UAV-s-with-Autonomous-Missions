@@ -33,3 +33,13 @@ if(QGC_ENABLE_ONNXRUNTIME)
     
     add_qgc_test(OnnxRuntimeSmokeTest LABELS Unit Utilities)
 endif()
+
+if(QGC_ENABLE_STT_ONNX)
+    target_sources(${CMAKE_PROJECT_NAME}
+        PRIVATE
+            OnnxSttEngineTest.cc
+            OnnxSttEngineTest.h
+    )
+
+    add_qgc_test(OnnxSttEngineTest LABELS Unit Utilities)
+endif()
