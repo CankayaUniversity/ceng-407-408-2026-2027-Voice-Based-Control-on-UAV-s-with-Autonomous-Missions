@@ -28,8 +28,8 @@ void runIdentityRoundTrip(Ort::Env& env, Ort::SessionOptions& options)
     Ort::MemoryInfo memInfo = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
     std::vector<float> inputData = {1.5f, -2.25f, 3.75f};
     const std::array<int64_t, 1> inputShape = {static_cast<int64_t>(inputData.size())};
-    Ort::Value inputTensor = Ort::Value::CreateTensor<float>(
-        memInfo, inputData.data(), inputData.size(), inputShape.data(), inputShape.size());
+    Ort::Value inputTensor = Ort::Value::CreateTensor<float>(memInfo, inputData.data(), inputData.size(),
+                                                             inputShape.data(), inputShape.size());
 
     const char* inputNames[] = {"x"};
     const char* outputNames[] = {"y"};
