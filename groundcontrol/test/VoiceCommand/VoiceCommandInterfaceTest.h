@@ -19,4 +19,6 @@ private slots:
     void _testRejectedHeadingAck();
     void _testTakeoffAckBeforeClimb();
     void _testFlightModeActions();
+    void _testPreConditionReasons();
+    void _testCancellationContract();
 };

@@ -97,6 +97,22 @@ Item {
 
     VoiceCommandConfirmDialog {}
 
+    VoiceCommandExecutionPanel {
+        id:                     voiceExecutionPanel
+        anchors.left:           parent.left
+        anchors.bottom:         parent.bottom
+        anchors.bottomMargin:   parentToolInsets.bottomEdgeLeftInset > 0 ? parentToolInsets.bottomEdgeLeftInset + _margins : 0
+        z:                      QGroundControl.zOrderWidgets + 1
+        visible:                !QGroundControl.videoManager.fullScreen
+        maxPanelHeight:         Math.max(ScreenTools.defaultFontPixelHeight * 8,
+                                         Math.min(ScreenTools.defaultFontPixelHeight * 22,
+                                                  parent.height - (pttButton.visible ? (pttButton.y + pttButton.height + _toolsMargin * 2)
+                                                                                     : (toolStrip.y + toolStrip.height + _toolsMargin * 2))
+                                                  - anchors.bottomMargin))
+    }
+
+    VoiceCommandToast {}
+
     FlyViewMissionCompleteDialog {
         missionController:      _missionController
         geoFenceController:     _geoFenceController

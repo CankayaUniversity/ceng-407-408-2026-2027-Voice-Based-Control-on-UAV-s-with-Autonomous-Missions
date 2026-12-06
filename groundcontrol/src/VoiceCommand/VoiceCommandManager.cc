@@ -10,7 +10,6 @@
 #include "AudioDeviceManager.h"
 #include "Fact.h"
 #include "MultiVehicleManager.h"
-#include "QGCApplication.h"
 #include "QGCLoggingCategory.h"
 #include "SttEngineFactory.h"
 #include "Vehicle.h"
@@ -64,15 +63,63 @@ VoiceCommandManager::VoiceCommandManager(AudioCapture* capture, AudioDeviceManag
             }
         });
     });
-    (void) connect(_queueRunner, &VoiceCommandQueueRunner::sequenceFinished, this,
-                   [this]() { _setSessionState(SessionState::Idle); });
-    (void) connect(_queueRunner, &VoiceCommandQueueRunner::sequenceFailed, this, [this](int, const QString& message) {
-        _setSessionState(SessionState::Idle);
-        emit voiceCommandWarning(message);
-        if (qgcApp() && !qgcApp()->runningUnitTests()) {
-            qgcApp()->showAppMessage(message);
+
+    (void) connect(_queueRunner, &VoiceCommandQueueRunner::stepStarted, this, [this](int index) {
+        if (index < 0 || index >= _executionSteps.size()) {
+            return;
         }
+
+        for (int i = 0; i < index; ++i) {
+            if (_executionSteps[i].status == ExecutionStepStatus::StepExecuting) {
+                _executionSteps[i].status = ExecutionStepStatus::StepCompleted;
+            }
+        }
+
+        _executionSteps[index].status = ExecutionStepStatus::StepExecuting;
+        _executionSteps[index].failureReason.clear();
+        emit executionStepsChanged();
     });
+
+    (void) connect(_queueRunner, &VoiceCommandQueueRunner::stepCompleted, this, [this](int index) {
+        if (index < 0 || index >= _executionSteps.size()) {
+            return;
+        }
+
+        _executionSteps[index].status = ExecutionStepStatus::StepCompleted;
+        emit executionStepsChanged();
+    });
+
+    // Komut Serisi Başarılı Durumu
+    (void) connect(_queueRunner, &VoiceCommandQueueRunner::sequenceFinished, this, [this]() {
+        bool updated = false;
+        for (ExecutionStepItem& step : _executionSteps) {
+            if (step.status == ExecutionStepStatus::StepExecuting) {
+                step.status = ExecutionStepStatus::StepCompleted;
+                updated = true;
+            }
+        }
+        if (updated) {
+            emit executionStepsChanged();
+        }
+
+        _setSessionState(SessionState::Idle);
+        emit canClearExecutionStepsChanged();
+        emit voiceCommandNotification(tr("Voice command applied"));
+    });
+
+    // Komut Serisi Başarısız Durumu
+    (void) connect(_queueRunner, &VoiceCommandQueueRunner::sequenceFailed, this,
+                   [this](int index, const QString& message) {
+                       if (index >= 0 && index < _executionSteps.size()) {
+                           _executionSteps[index].status = ExecutionStepStatus::StepFailed;
+                           _executionSteps[index].failureReason = message;
+                           emit executionStepsChanged();
+                       }
+
+                       _setSessionState(SessionState::Idle);
+                       emit canClearExecutionStepsChanged();
+                       emit voiceCommandWarning(message);
+                   });
 
     // Audio Capture
     if (_audioCapture) {
@@ -259,6 +306,7 @@ void VoiceCommandManager::_setSessionState(SessionState newState)
     if (_sessionState != newState) {
         _sessionState = newState;
         emit sessionStateChanged(_sessionState);
+        emit canClearExecutionStepsChanged();
         qCDebug(VoiceCommandManagerLog) << "Session state changed to:" << sessionStateString();
     }
 }
@@ -267,12 +315,26 @@ void VoiceCommandManager::resetSession()
 {
     ++_approvalGeneration;
     _queueRunner->cancel();
+
+    bool updated = false;
+    for (ExecutionStepItem& step : _executionSteps) {
+        if (step.status == ExecutionStepStatus::StepExecuting) {
+            step.status = ExecutionStepStatus::StepFailed;
+            step.failureReason = tr("Execution cancelled");
+            updated = true;
+        }
+    }
+    if (updated) {
+        emit executionStepsChanged();
+    }
+
     if (isRecording()) {
         stopRecording();
     }
 
     _clearPendingConfirmation();
     _setSessionState(SessionState::Idle);
+    emit canClearExecutionStepsChanged();
 }
 
 QVariantList VoiceCommandManager::pendingIntentsVariant() const
@@ -337,10 +399,58 @@ void VoiceCommandManager::approvePendingCommand()
     qCDebug(VoiceCommandManagerLog) << "Operator approved" << approved.size() << "of" << _pendingIntents.size()
                                     << "voice command step(s)";
 
+    _executionSteps.clear();
+    _executionSteps.reserve(approved.size());
+    for (const MissionIntent& intent : approved) {
+        const QString summary = intent.displaySummary.trimmed();
+        _executionSteps.append({
+            .displaySummary = summary.isEmpty() ? QStringLiteral("Voice") : summary,
+            .targetVehicleId = intent.targetVehicleId,
+            .status = ExecutionStepStatus::StepPending,
+            .failureReason = {},
+        });
+    }
+    emit executionStepsChanged();
+
     _clearPendingConfirmation();
     _setSessionState(SessionState::Executing);
+    emit canClearExecutionStepsChanged();
 
     emit commandApproved(approved);
+}
+
+QVariantList VoiceCommandManager::executionStepsVariant() const
+{
+    QVariantList list;
+    list.reserve(_executionSteps.size());
+
+    for (const ExecutionStepItem& step : _executionSteps) {
+        QVariantMap item;
+        item.insert(QStringLiteral("displaySummary"), step.displaySummary);
+        item.insert(QStringLiteral("targetVehicleId"), step.targetVehicleId);
+        item.insert(QStringLiteral("status"), static_cast<int>(step.status));
+        item.insert(QStringLiteral("failureReason"), step.failureReason);
+        list.append(item);
+    }
+
+    return list;
+}
+
+bool VoiceCommandManager::isExecuting() const
+{
+    return _sessionState == SessionState::Executing || (_queueRunner && _queueRunner->isRunning());
+}
+
+bool VoiceCommandManager::clearExecutionSteps()
+{
+    if (isExecuting() || _executionSteps.isEmpty()) {
+        return false;
+    }
+
+    _executionSteps.clear();
+    emit executionStepsChanged();
+    emit canClearExecutionStepsChanged();
+    return true;
 }
 
 void VoiceCommandManager::rejectPendingCommand()
@@ -517,10 +627,6 @@ bool VoiceCommandManager::startRecording()
         qCWarning(VoiceCommandManagerLog) << msg;
 
         emit voiceCommandWarning(msg);
-
-        if (qgcApp() && !qgcApp()->runningUnitTests()) {
-            qgcApp()->showAppMessage(msg);
-        }
 
         return false;
     }
@@ -712,10 +818,6 @@ void VoiceCommandManager::_onRecordingFinished(const QByteArray& recordedPcmData
 
             const QString msg = tr("Voice Command is too short to recognize");
             emit voiceCommandWarning(msg);
-
-            if (qgcApp() && !qgcApp()->runningUnitTests()) {
-                qgcApp()->showAppMessage(msg);
-            }
         }
         if (_isModelLoaded && !_keepModelInMemory && _idleUnloadTimeoutMs > 0) {
             _idleUnloadTimer->start(_idleUnloadTimeoutMs);
@@ -813,10 +915,6 @@ void VoiceCommandManager::_onTranscriptionFinished(const SttResult& result)
         const QString msg = tr("Voice Command is Failed");
         emit voiceCommandWarning(msg);
 
-        if (qgcApp() && !qgcApp()->runningUnitTests()) {
-            qgcApp()->showAppMessage(msg);
-        }
-
         _setSessionState(SessionState::Idle);
 
         return;
@@ -836,10 +934,6 @@ void VoiceCommandManager::_onTranscriptionFinished(const SttResult& result)
         qCWarning(VoiceCommandManagerLog) << "Voice intent mapping failed:" << parsed.errorMessage;
         const QString msg = tr("Voice Command is Failed");
         emit voiceCommandWarning(msg);
-
-        if (qgcApp() && !qgcApp()->runningUnitTests()) {
-            qgcApp()->showAppMessage(msg);
-        }
 
         _setSessionState(SessionState::Idle);
 

@@ -4,9 +4,21 @@
 
 ArmCommand::ArmCommand(const MissionIntent& intent) : Command(intent) {}
 
-bool ArmCommand::checkPreCondition(Vehicle* vehicle) const
+bool ArmCommand::checkPreCondition(Vehicle* vehicle, QString* reason) const
 {
-    return available(vehicle) && !vehicle->armed() && !vehicle->flying();
+    if (!checkAvailable(vehicle, reason)) {
+        return false;
+    }
+
+    if (vehicle->armed()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is already armed"));
+    }
+
+    if (vehicle->flying()) {
+        return failPreCondition(reason, QStringLiteral("Vehicle is already flying"));
+    }
+
+    return true;
 }
 
 bool ArmCommand::execute(Vehicle* vehicle)

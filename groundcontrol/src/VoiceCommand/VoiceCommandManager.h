@@ -47,6 +47,15 @@ public:
     };
     Q_ENUM(SessionState)
 
+    enum class ExecutionStepStatus : uint8_t
+    {
+        StepPending = 0,
+        StepExecuting,
+        StepCompleted,
+        StepFailed
+    };
+    Q_ENUM(ExecutionStepStatus)
+
     Q_PROPERTY(SessionState sessionState READ sessionState NOTIFY sessionStateChanged)
     Q_PROPERTY(QString sessionStateString READ sessionStateString NOTIFY sessionStateChanged)
     Q_PROPERTY(SttModelManager* sttModelManager READ sttModelManager CONSTANT)
@@ -66,6 +75,10 @@ public:
     Q_PROPERTY(int activePendingIntentCount READ activePendingIntentCount NOTIFY pendingIntentsChanged)
     Q_PROPERTY(QString pendingTranscript READ pendingTranscript NOTIFY pendingIntentsChanged)
     Q_PROPERTY(bool hasPendingConfirmation READ hasPendingConfirmation NOTIFY pendingIntentsChanged)
+    Q_PROPERTY(QVariantList executionSteps READ executionStepsVariant NOTIFY executionStepsChanged)
+    Q_PROPERTY(bool hasExecutionSteps READ hasExecutionSteps NOTIFY executionStepsChanged)
+    Q_PROPERTY(bool isExecuting READ isExecuting NOTIFY sessionStateChanged)
+    Q_PROPERTY(bool canClearExecutionSteps READ canClearExecutionSteps NOTIFY canClearExecutionStepsChanged)
 
     explicit VoiceCommandManager(AudioCapture* capture = nullptr, AudioDeviceManager* deviceManager = nullptr,
                                  SttModelManager* modelManager = nullptr, QObject* parent = nullptr);
@@ -160,6 +173,21 @@ public:
     /// Rejects the pending command sequence, clears the pending buffer, and returns to Idle.
     Q_INVOKABLE void rejectPendingCommand();
 
+    /// Returns the tracked execution step list (summary, vehicle id, status, failure reason) for UI display.
+    QVariantList executionStepsVariant() const;
+
+    /// True if at least one execution step is currently retained in the tracker list.
+    bool hasExecutionSteps() const { return !_executionSteps.isEmpty(); }
+
+    /// True while a voice command sequence is actively executing.
+    bool isExecuting() const;
+
+    /// True when the execution step list is non-empty and no voice command is actively executing.
+    bool canClearExecutionSteps() const { return !isExecuting() && !_executionSteps.isEmpty(); }
+
+    /// Clears all items from the execution tracker list if no voice command is actively executing.
+    Q_INVOKABLE bool clearExecutionSteps();
+
     /// Resets session to Idle.
     Q_INVOKABLE void resetSession();
 
@@ -175,9 +203,14 @@ signals:
     void recognitionTestActiveChanged(bool active);
     void recognitionTestResultChanged();
     void pendingIntentsChanged();
+    void executionStepsChanged();
+    void canClearExecutionStepsChanged();
 
     /// Emitted when a voice command action cannot proceed (e.g. "Voice Command is too short to recognize").
     void voiceCommandWarning(const QString& message);
+
+    /// Emitted when a voice command sequence succeeds (e.g. "Voice command applied").
+    void voiceCommandNotification(const QString& message);
 
     /// Emitted when a Push-to-Talk session is completed, providing the canonical audio buffer.
     void voiceCommandRecorded(const QByteArray& pcmData, const QAudioFormat& format);
@@ -258,7 +291,17 @@ private:
     QString _recognitionTestTranscript;
     QString _recognitionTestError;
     QString _recognitionTestIntent;
+
+    struct ExecutionStepItem
+    {
+        QString displaySummary;
+        int targetVehicleId = -1;
+        ExecutionStepStatus status = ExecutionStepStatus::StepPending;
+        QString failureReason;
+    };
+
     QList<MissionIntent> _pendingIntents;
     QList<bool> _pendingIntentEnabled;
     QString _pendingTranscript;
+    QList<ExecutionStepItem> _executionSteps;
 };

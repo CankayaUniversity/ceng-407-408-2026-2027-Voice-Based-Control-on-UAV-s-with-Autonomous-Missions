@@ -37,4 +37,8 @@ private slots:
     void _testConfirmationRejectFlow();
     void _testConfirmationStepToggling();
     void _testApprovedSequenceWithoutVehicleFails();
+
+    // Issues #48, #49, #112
+    void _testExecutionStateNotifications();
+    void _testExecutionStepTrackingAndClear();
 };
