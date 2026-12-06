@@ -116,3 +116,34 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
     PRIVATE
         whisper
 )
+
+if(QGC_ENABLE_ONNXRUNTIME)
+    include(QGCOnnxRuntime)
+
+    target_sources(${CMAKE_PROJECT_NAME}
+        PRIVATE
+            OnnxRuntimeHelper.cc
+            OnnxRuntimeHelper.h
+    )
+
+    target_link_libraries(${CMAKE_PROJECT_NAME}
+        PRIVATE
+            QGC::OnnxRuntime
+    )
+
+    qgc_deploy_onnxruntime_runtime(${CMAKE_PROJECT_NAME})
+
+    target_compile_definitions(${CMAKE_PROJECT_NAME}
+        PRIVATE
+            QGC_ENABLE_ONNXRUNTIME=1
+    )
+    if(QGC_ENABLE_NLU_ONNX)
+        target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE QGC_ENABLE_NLU_ONNX=1)
+    endif()
+    if(QGC_ENABLE_STT_ONNX)
+        target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE QGC_ENABLE_STT_ONNX=1)
+    endif()
+    if(QGC_ENABLE_STT_VAD_ONNX)
+        target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE QGC_ENABLE_STT_VAD_ONNX=1)
+    endif()
+endif()
