@@ -6,6 +6,10 @@
 #include "QGCLoggingCategory.h"
 #include "WhisperEngine.h"
 
+#ifdef QGC_ENABLE_STT_ONNX
+#include "OnnxSttEngine.h"
+#endif
+
 QGC_LOGGING_CATEGORY(SttEngineFactoryLog, "VoiceCommand.SttEngineFactory")
 
 SttEngineType SttEngineFactory::inferEngineTypeFromPath(const QString& modelPath)
@@ -29,7 +33,8 @@ SttEngineType SttEngineFactory::inferEngineTypeFromPath(const QString& modelPath
             fileName.startsWith(QStringLiteral("vosk-model"))) {
             return SttEngineType::Vosk;
         }
-        if (dir.exists(QStringLiteral("tokens.txt"))) {
+        if (dir.exists(QStringLiteral("tokens.txt")) || dir.exists(QStringLiteral("manifest.json")) ||
+            dir.exists(QStringLiteral("stt_manifest.json"))) {
             return SttEngineType::Onnx;
         }
     }
@@ -47,6 +52,13 @@ std::unique_ptr<SpeechToTextInterface> SttEngineFactory::create(SttEngineType en
         case SttEngineType::Whisper:
             return std::make_unique<WhisperEngine>();
         case SttEngineType::Onnx:
+#ifdef QGC_ENABLE_STT_ONNX
+            return std::make_unique<OnnxSttEngine>();
+#else
+            qCWarning(SttEngineFactoryLog)
+                << "Requested STT engine type Onnx requires building with QGC_ENABLE_STT_ONNX=ON.";
+            return nullptr;
+#endif
         case SttEngineType::Vosk:
         case SttEngineType::Custom:
             qCWarning(SttEngineFactoryLog) << "Requested STT engine type" << static_cast<int>(engineType)
