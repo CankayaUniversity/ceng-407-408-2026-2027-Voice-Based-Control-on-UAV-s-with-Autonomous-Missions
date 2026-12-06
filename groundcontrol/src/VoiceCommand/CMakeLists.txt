@@ -141,6 +141,16 @@ if(QGC_ENABLE_ONNXRUNTIME)
         target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE QGC_ENABLE_NLU_ONNX=1)
     endif()
     if(QGC_ENABLE_STT_ONNX)
+        include(QGCSherpaOnnx)
+        target_sources(${CMAKE_PROJECT_NAME}
+            PRIVATE
+                STT/OnnxSttEngine.cc
+                STT/OnnxSttEngine.h
+        )
+        target_link_libraries(${CMAKE_PROJECT_NAME}
+            PRIVATE
+                QGC::SherpaOnnx
+        )
         target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE QGC_ENABLE_STT_ONNX=1)
     endif()
     if(QGC_ENABLE_STT_VAD_ONNX)
