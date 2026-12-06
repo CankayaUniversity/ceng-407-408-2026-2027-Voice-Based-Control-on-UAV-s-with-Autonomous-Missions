@@ -12,7 +12,7 @@ Offline speech-to-text engines (`whisper.cpp`, ONNX runtimes, Vosk/Kaldi) vary i
    - Do not hardcode model lists in source code or static settings enums. Instead, `SttModelResolver` dynamically scans the model directories for valid STT models (`*.bin`, `*.gguf`, `*.onnx`, `vosk-model-*`) and populates the `VoiceCommandSettings` model selector (`availableSttModels`) at runtime so adding a new model requires zero code changes.
    - Abstract engine selection from the operator. In `VoiceCommandSettings`, the user selects only the **Language** (`en`/`tr`) and **Speech Model**.
    - `SttEngineFactory` inspects the `SttModelDescriptor` (or file signature/manifest: `ggml-*.bin` / `.gguf` -> `WhisperEngine`, `.onnx` -> `OnnxEngine`, Kaldi directory -> `VoskEngine`) and automatically instantiates the compatible `SpeechToTextInterface` implementation.
-   - Implement `WhisperEngine` (`whisper.cpp` `v1.9.5` compiled in-process as a static git submodule) as the initial baseline backend.
+   - Implement `WhisperEngine` (`whisper.cpp` `v1.9.5` compiled in-process via CPM (CMake Package Manager)) as the initial baseline backend.
 3. **Hardware Execution Policy (Optimized CPU + Optional GPU)**:
    - Compile `whisper.cpp` with native CPU SIMD intrinsics (AVX2/FMA on x86_64, NEON on ARM) and bound default CPU worker threads to `std::clamp(logicalCores / 2, 2, 4)` to preserve CPU headroom for QGC telemetry and video decoding.
    - Expose an optional `useGpu` setting in `VoiceCommandSettings` / `SttConfig` (with automatic CPU fallback if GPU initialization fails).
