@@ -177,11 +177,15 @@ void VoiceCommandQueueRunnerTest::_testNoPostConditionResolvesOnDispatch()
                                              []() { return false; }, []() { return false; }, StubCommand::Check{},
                                              QString{}, StubCommand::CancelCallback{}, false);
     });
+    QSignalSpy completed(&runner, &VoiceCommandQueueRunner::stepCompleted);
     QSignalSpy finished(&runner, &VoiceCommandQueueRunner::sequenceFinished);
     QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
     runner.start({intent(VoiceCommandAction::Arm), intent(VoiceCommandAction::Hold)}, vehicle());
     QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
     QCOMPARE(dispatches, 2);
+    QCOMPARE(completed.count(), 2);
+    QCOMPARE(completed.at(0).at(0).toInt(), 0);
+    QCOMPARE(completed.at(1).at(0).toInt(), 1);
     QCOMPARE(failed.count(), 0);
     QVERIFY(!runner.isRunning());
 }
@@ -453,6 +457,256 @@ void VoiceCommandQueueRunnerTest::_testAbortCancelsActiveCommand()
     runner.cancel();
     QCOMPARE(cancelledCount, 2);
     QCOMPARE(cancelledVehicle, vehicle());
+    QVERIFY(!runner.isRunning());
+}
+
+void VoiceCommandQueueRunnerTest::_testNoPostConditionSingleStepAndMixedSequence()
+{
+    // Single-step sequence with hasPostCondition() == false.
+    {
+        VoiceCommandQueueRunner runner;
+        int dispatches = 0;
+        runner.setCommandBuilder([&](const MissionIntent&) -> std::unique_ptr<VoiceCommandInterface> {
+            return std::make_unique<StubCommand>([]() { return true; },
+                                                 [&]() {
+                                                     ++dispatches;
+                                                     return true;
+                                                 },
+                                                 []() { return false; }, []() { return false; }, StubCommand::Check{},
+                                                 QString{}, StubCommand::CancelCallback{}, false);
+        });
+
+        QSignalSpy started(&runner, &VoiceCommandQueueRunner::stepStarted);
+        QSignalSpy completed(&runner, &VoiceCommandQueueRunner::stepCompleted);
+        QSignalSpy finished(&runner, &VoiceCommandQueueRunner::sequenceFinished);
+        QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
+        runner.start({intent(VoiceCommandAction::Hold)}, vehicle());
+        QCOMPARE(started.count(), 1);
+        QCOMPARE(started.at(0).at(0).toInt(), 0);
+        QCOMPARE(completed.count(), 1);
+        QCOMPARE(completed.at(0).at(0).toInt(), 0);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(failed.count(), 0);
+        QCOMPARE(dispatches, 1);
+        QVERIFY(!runner.isRunning());
+    }
+
+    // Mixed sequence: post-condition, no-post-condition, post-condition, no-post-condition.
+    {
+        VoiceCommandQueueRunner runner;
+        QList<VoiceCommandAction> dispatched;
+        bool takeoffAccepted = false;
+        bool takeoffCompleted = false;
+        bool moveAccepted = false;
+        bool moveCompleted = false;
+        runner.setCommandBuilder([&](const MissionIntent& step) -> std::unique_ptr<VoiceCommandInterface> {
+            switch (step.action) {
+                case VoiceCommandAction::Takeoff:
+                    return std::make_unique<StubCommand>([]() { return true; },
+                                                         [&]() {
+                                                             dispatched.append(VoiceCommandAction::Takeoff);
+                                                             return true;
+                                                         },
+                                                         [&]() { return takeoffAccepted; },
+                                                         [&]() { return takeoffCompleted; });
+                case VoiceCommandAction::Hold:
+                    return std::make_unique<StubCommand>([]() { return true; },
+                                                         [&]() {
+                                                             dispatched.append(VoiceCommandAction::Hold);
+                                                             return true;
+                                                         },
+                                                         []() { return false; }, []() { return false; },
+                                                         StubCommand::Check{}, QString{}, StubCommand::CancelCallback{},
+                                                         false);
+                case VoiceCommandAction::Move:
+                    return std::make_unique<StubCommand>([]() { return true; },
+                                                         [&]() {
+                                                             dispatched.append(VoiceCommandAction::Move);
+                                                             return true;
+                                                         },
+                                                         [&]() { return moveAccepted; },
+                                                         [&]() { return moveCompleted; });
+                case VoiceCommandAction::Land:
+                    return std::make_unique<StubCommand>([]() { return true; },
+                                                         [&]() {
+                                                             dispatched.append(VoiceCommandAction::Land);
+                                                             return true;
+                                                         },
+                                                         []() { return false; }, []() { return false; },
+                                                         StubCommand::Check{}, QString{}, StubCommand::CancelCallback{},
+                                                         false);
+                default:
+                    return nullptr;
+            }
+        });
+
+        QSignalSpy completed(&runner, &VoiceCommandQueueRunner::stepCompleted);
+        QSignalSpy finished(&runner, &VoiceCommandQueueRunner::sequenceFinished);
+        QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
+        runner.start({intent(VoiceCommandAction::Takeoff), intent(VoiceCommandAction::Hold),
+                      intent(VoiceCommandAction::Move), intent(VoiceCommandAction::Land)},
+                     vehicle());
+
+        takeoffAccepted = true;
+        takeoffCompleted = true;
+        QTRY_COMPARE_WITH_TIMEOUT(dispatched.size(), 3, 1000);
+        QCOMPARE(completed.count(), 2);
+        QCOMPARE(completed.at(0).at(0).toInt(), 0);
+        QCOMPARE(completed.at(1).at(0).toInt(), 1);
+
+        moveAccepted = true;
+        moveCompleted = true;
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+        QCOMPARE(dispatched, (QList<VoiceCommandAction>{VoiceCommandAction::Takeoff, VoiceCommandAction::Hold,
+                                                        VoiceCommandAction::Move, VoiceCommandAction::Land}));
+        QCOMPARE(completed.count(), 4);
+        QCOMPARE(completed.at(2).at(0).toInt(), 2);
+        QCOMPARE(completed.at(3).at(0).toInt(), 3);
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(!runner.isRunning());
+    }
+}
+
+void VoiceCommandQueueRunnerTest::_testReentrancyOnStepCompletedAndExecute()
+{
+    // Cancel inside stepCompleted prevents subsequent steps from starting.
+    {
+        VoiceCommandQueueRunner runner;
+        int dispatches = 0;
+        runner.setCommandBuilder([&](const MissionIntent&) -> std::unique_ptr<VoiceCommandInterface> {
+            return std::make_unique<StubCommand>([]() { return true; },
+                                                 [&]() {
+                                                     ++dispatches;
+                                                     return true;
+                                                 },
+                                                 []() { return false; }, []() { return false; }, StubCommand::Check{},
+                                                 QString{}, StubCommand::CancelCallback{}, false);
+        });
+
+        QObject::connect(&runner, &VoiceCommandQueueRunner::stepCompleted, &runner, [&runner](int index) {
+            if (index == 0) {
+                runner.cancel();
+            }
+        });
+
+        QSignalSpy finished(&runner, &VoiceCommandQueueRunner::sequenceFinished);
+        QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
+        runner.start({intent(VoiceCommandAction::Arm), intent(VoiceCommandAction::Hold)}, vehicle());
+        QVERIFY(!finished.wait(100));
+        QCOMPARE(dispatches, 1);
+        QCOMPARE(finished.count(), 0);
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(!runner.isRunning());
+    }
+
+    // Cancel + restart inside stepCompleted runs only the replacement sequence.
+    {
+        VoiceCommandQueueRunner runner;
+        QList<VoiceCommandAction> dispatched;
+        bool restarted = false;
+        runner.setCommandBuilder([&](const MissionIntent& step) -> std::unique_ptr<VoiceCommandInterface> {
+            return std::make_unique<StubCommand>([]() { return true; },
+                                                 [&, action = step.action]() {
+                                                     dispatched.append(action);
+                                                     return true;
+                                                 },
+                                                 []() { return false; }, []() { return false; }, StubCommand::Check{},
+                                                 QString{}, StubCommand::CancelCallback{}, false);
+        });
+
+        QObject::connect(&runner, &VoiceCommandQueueRunner::stepCompleted, &runner, [&]() {
+            if (!restarted) {
+                restarted = true;
+                runner.cancel();
+                runner.start({intent(VoiceCommandAction::Land)}, vehicle());
+            }
+        });
+
+        QSignalSpy finished(&runner, &VoiceCommandQueueRunner::sequenceFinished);
+        QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
+        runner.start({intent(VoiceCommandAction::Arm), intent(VoiceCommandAction::Hold)}, vehicle());
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+        QCOMPARE(dispatched, (QList<VoiceCommandAction>{VoiceCommandAction::Arm, VoiceCommandAction::Land}));
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(!runner.isRunning());
+    }
+
+    // Re-entrant cancel() inside execute() returning false must not crash or emit sequenceFailed.
+    {
+        VoiceCommandQueueRunner runner;
+        runner.setCommandBuilder([&](const MissionIntent&) -> std::unique_ptr<VoiceCommandInterface> {
+            return std::make_unique<StubCommand>([]() { return true; },
+                                                 [&]() {
+                                                     runner.cancel();
+                                                     return false;
+                                                 },
+                                                 []() { return true; }, []() { return true; });
+        });
+
+        QSignalSpy finished(&runner, &VoiceCommandQueueRunner::sequenceFinished);
+        QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
+        runner.start({intent(VoiceCommandAction::Arm)}, vehicle());
+        QCOMPARE(failed.count(), 0);
+        QCOMPARE(finished.count(), 0);
+        QVERIFY(!runner.isRunning());
+    }
+}
+
+void VoiceCommandQueueRunnerTest::_testClearDisconnectsTelemetryOnCancelAndFailure()
+{
+    VoiceCommandQueueRunner runner;
+    int seq2PostChecks = 0;
+    int seq3PostChecks = 0;
+    bool seq2Fail = false;
+
+    runner.setCommandBuilder([&](const MissionIntent& step) -> std::unique_ptr<VoiceCommandInterface> {
+        if (step.action == VoiceCommandAction::Arm) {
+            return std::make_unique<StubCommand>([]() { return true; }, []() { return true; }, []() { return false; },
+                                                 []() { return false; });
+        }
+        if (step.action == VoiceCommandAction::Takeoff) {
+            return std::make_unique<StubCommand>([]() { return true; }, []() { return true; },
+                                                 [&]() {
+                                                     ++seq2PostChecks;
+                                                     return false;
+                                                 },
+                                                 []() { return false; }, [&]() { return seq2Fail; });
+        }
+        return std::make_unique<StubCommand>([]() { return true; }, []() { return true; },
+                                             [&]() {
+                                                 ++seq3PostChecks;
+                                                 return false;
+                                             },
+                                             []() { return false; });
+    });
+
+    Vehicle* currentVehicle = vehicle();
+    QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
+
+    // Sequence 1 cancelled while awaiting post-condition.
+    runner.start({intent(VoiceCommandAction::Arm)}, currentVehicle);
+    runner.cancel();
+    QVERIFY(!runner.isRunning());
+
+    // Sequence 2 should only receive one post-condition check per telemetry signal (no leaked connection from seq 1).
+    runner.start({intent(VoiceCommandAction::Takeoff)}, currentVehicle);
+    seq2PostChecks = 0;
+    emit currentVehicle->flightModeChanged(QStringLiteral("Takeoff"));
+    QCOMPARE(seq2PostChecks, 1);
+
+    // Fail sequence 2 via telemetry signal.
+    seq2Fail = true;
+    emit currentVehicle->flightModeChanged(QStringLiteral("Takeoff"));
+    QCOMPARE(failed.count(), 1);
+    QVERIFY(!runner.isRunning());
+
+    // Sequence 3 should only receive one post-condition check per telemetry signal (no leaked connection from seq 2).
+    runner.start({intent(VoiceCommandAction::Land)}, currentVehicle);
+    seq3PostChecks = 0;
+    emit currentVehicle->flightModeChanged(QStringLiteral("Land"));
+    QCOMPARE(seq3PostChecks, 1);
+
+    runner.cancel();
     QVERIFY(!runner.isRunning());
 }
 
