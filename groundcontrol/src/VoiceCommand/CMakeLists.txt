@@ -31,17 +31,17 @@ target_sources(${CMAKE_PROJECT_NAME}
         Commands/VoiceCommandFactory.h
         Commands/VoiceCommandInterface.cc
         Commands/VoiceCommandInterface.h
-        DeterministicMatcher.cc
-        DeterministicMatcher.h
-        IntentParserInterface.h
+        NLU/DeterministicMatcher.cc
+        NLU/DeterministicMatcher.h
+        NLU/IntentParserInterface.h
         MissionIntent.h
-        SpeechToTextInterface.h
-        SttEngineFactory.cc
-        SttEngineFactory.h
-        SttModelManager.cc
-        SttModelManager.h
-        SttModelResolver.cc
-        SttModelResolver.h
+        STT/SpeechToTextInterface.h
+        STT/SttEngineFactory.cc
+        STT/SttEngineFactory.h
+        STT/SttModelManager.cc
+        STT/SttModelManager.h
+        STT/SttModelResolver.cc
+        STT/SttModelResolver.h
         VehicleStateSnapshot.h
         VoiceCommandManager.cc
         VoiceCommandManager.h
@@ -49,8 +49,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         VoiceCommandQueueRunner.h
         VoiceCommandWorker.cc
         VoiceCommandWorker.h
-        WhisperEngine.cc
-        WhisperEngine.h
+        STT/WhisperEngine.cc
+        STT/WhisperEngine.h
 )
 
 target_include_directories(${CMAKE_PROJECT_NAME}
@@ -70,3 +70,44 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
     PRIVATE
         QGC::Whisper
 )
+
+if(QGC_ENABLE_ONNXRUNTIME)
+    include(QGCOnnxRuntime)
+
+    target_sources(${CMAKE_PROJECT_NAME}
+        PRIVATE
+            Runtime/OnnxRuntimeHelper.cc
+            Runtime/OnnxRuntimeHelper.h
+    )
+
+    target_link_libraries(${CMAKE_PROJECT_NAME}
+        PRIVATE
+            QGC::OnnxRuntime
+    )
+
+    qgc_deploy_onnxruntime_runtime(${CMAKE_PROJECT_NAME})
+
+    target_compile_definitions(${CMAKE_PROJECT_NAME}
+        PRIVATE
+            QGC_ENABLE_ONNXRUNTIME=1
+    )
+    if(QGC_ENABLE_NLU_ONNX)
+        target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE QGC_ENABLE_NLU_ONNX=1)
+    endif()
+    if(QGC_ENABLE_STT_ONNX)
+        include(QGCSherpaOnnx)
+        target_sources(${CMAKE_PROJECT_NAME}
+            PRIVATE
+                STT/OnnxSttEngine.cc
+                STT/OnnxSttEngine.h
+        )
+        target_link_libraries(${CMAKE_PROJECT_NAME}
+            PRIVATE
+                QGC::SherpaOnnx
+        )
+        target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE QGC_ENABLE_STT_ONNX=1)
+    endif()
+    if(QGC_ENABLE_STT_VAD_ONNX)
+        target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE QGC_ENABLE_STT_VAD_ONNX=1)
+    endif()
+endif()

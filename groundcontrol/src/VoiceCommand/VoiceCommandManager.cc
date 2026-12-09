@@ -11,7 +11,7 @@
 #include "Fact.h"
 #include "MultiVehicleManager.h"
 #include "QGCLoggingCategory.h"
-#include "SttEngineFactory.h"
+#include "STT/SttEngineFactory.h"
 #include "Vehicle.h"
 #include "VoiceCommandQueueRunner.h"
 #include "VoiceCommandWorker.h"

@@ -148,7 +148,9 @@ bool SttModelResolver::inspectModelFileOrDir(const QString& path, SttModelDescri
         const QDir dir(info.absoluteFilePath());
         const bool isVoskDir = dir.exists(QStringLiteral("am/final.mdl")) || dir.exists(QStringLiteral("final.mdl")) ||
                                lowerName.startsWith(QStringLiteral("vosk-model"));
-        const bool isOnnxBundle = dir.exists(QStringLiteral("tokens.txt"));
+        const bool isOnnxBundle = dir.exists(QStringLiteral("tokens.txt")) ||
+                                  dir.exists(QStringLiteral("manifest.json")) ||
+                                  dir.exists(QStringLiteral("stt_manifest.json"));
         if (!isVoskDir && !isOnnxBundle) {
             return false;
         }

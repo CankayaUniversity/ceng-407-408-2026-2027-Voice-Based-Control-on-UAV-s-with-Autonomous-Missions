@@ -4,7 +4,7 @@
 #include <QtCore/QObject>
 #include <QtCore/QString>
 
-#include "SpeechToTextInterface.h"
+#include "STT/SpeechToTextInterface.h"
 
 /// \brief Background worker executing STT model loading, inference, and memory release
 /// on a dedicated QThread so QGC GUI thread remains 100% responsive.

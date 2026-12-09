@@ -253,6 +253,22 @@ set(QGC_QT_ENABLE_STRICT_MODE_UP_TO "0x060B00" CACHE STRING "Enable strict Qt AP
 # set(CPM_USE_NAMED_CACHE_DIRECTORIES ON CACHE BOOL "Use package name subdirectories in CPM cache")
 
 # ============================================================================
+# Voice Command / Local ML Runtime Options
+# ============================================================================
+
+option(QGC_ENABLE_NLU_ONNX "Enable ONNX Runtime C++ NLU backend (GLiNER2)" OFF)
+option(QGC_ENABLE_STT_ONNX "Enable ONNX Runtime / Sherpa-ONNX C++ STT backend" OFF)
+option(QGC_ENABLE_STT_VAD_ONNX "Enable local Silero VAD ONNX audio preprocessing" OFF)
+option(QGC_ONNXRUNTIME_ENABLE_GPU "Download GPU-enabled ONNX Runtime archive when available (Linux x64 CUDA 12)" OFF)
+set(QGC_ONNXRUNTIME_ROOT "" CACHE PATH "Optional pre-extracted ONNX Runtime root directory (overrides pinned auto-download)")
+
+if(QGC_ENABLE_NLU_ONNX OR QGC_ENABLE_STT_ONNX OR QGC_ENABLE_STT_VAD_ONNX)
+    set(QGC_ENABLE_ONNXRUNTIME ON)
+else()
+    set(QGC_ENABLE_ONNXRUNTIME OFF)
+endif()
+
+# ============================================================================
 # CMake Configuration
 # ============================================================================
 

@@ -1,6 +1,6 @@
 #include "VoiceCommandWorker.h"
 
-#include "SttEngineFactory.h"
+#include "STT/SttEngineFactory.h"
 
 VoiceCommandWorker::VoiceCommandWorker(QObject* parent) : QObject(parent) {}
 
@@ -23,8 +23,10 @@ void VoiceCommandWorker::setEngine(SpeechToTextInterface* engine, bool takeOwner
 
 void VoiceCommandWorker::initializeModel(const SttConfig& config)
 {
-    if (!_engine) {
-        setEngine(SttEngineFactory::createForModelPath(config.modelPath).release(), true);
+    const SttEngineType expectedType = SttEngineFactory::inferEngineTypeFromPath(config.modelPath);
+    if (!_engine ||
+        (_ownsEngine && _engine->engineType() != SttEngineType::Custom && _engine->engineType() != expectedType)) {
+        setEngine(SttEngineFactory::create(expectedType).release(), true);
     }
     if (!_engine) {
         emit modelInitialized(false);
@@ -46,8 +48,10 @@ void VoiceCommandWorker::unloadModel()
 
 void VoiceCommandWorker::transcribeAudio(const QByteArray& pcmData, const SttConfig& config)
 {
-    if (!_engine) {
-        setEngine(SttEngineFactory::createForModelPath(config.modelPath).release(), true);
+    const SttEngineType expectedType = SttEngineFactory::inferEngineTypeFromPath(config.modelPath);
+    if (!_engine ||
+        (_ownsEngine && _engine->engineType() != SttEngineType::Custom && _engine->engineType() != expectedType)) {
+        setEngine(SttEngineFactory::create(expectedType).release(), true);
     }
     if (!_engine) {
         SttResult err;

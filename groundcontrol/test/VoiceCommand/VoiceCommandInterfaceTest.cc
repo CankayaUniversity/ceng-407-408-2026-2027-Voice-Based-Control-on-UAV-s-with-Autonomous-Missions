@@ -6,10 +6,10 @@
 #include "Commands/Commands.h"
 #include "Commands/VoiceCommandFactory.h"
 #include "Commands/VoiceCommandInterface.h"
-#include "DeterministicMatcher.h"
 #include "Fact.h"
 #include "FirmwarePlugin.h"
 #include "FlyViewSettings.h"
+#include "NLU/DeterministicMatcher.h"
 #include "SettingsManager.h"
 #include "Vehicle.h"
 

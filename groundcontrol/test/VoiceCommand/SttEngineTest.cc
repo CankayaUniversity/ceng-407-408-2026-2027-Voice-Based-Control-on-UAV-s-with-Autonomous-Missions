@@ -10,11 +10,11 @@
 #include <cstdint>
 #include <vector>
 
-#include "SpeechToTextInterface.h"
-#include "SttEngineFactory.h"
-#include "SttModelManager.h"
-#include "SttModelResolver.h"
-#include "WhisperEngine.h"
+#include "STT/SpeechToTextInterface.h"
+#include "STT/SttEngineFactory.h"
+#include "STT/SttModelManager.h"
+#include "STT/SttModelResolver.h"
+#include "STT/WhisperEngine.h"
 
 void SttEngineTest::_testSttConfigResolvedThreadCount()
 {
@@ -47,7 +47,8 @@ void SttEngineTest::_testEngineFactoryInferType()
 void SttEngineTest::_testEngineFactoryCreate()
 {
     ignoreLogMessage("VoiceCommand.SttEngineFactory", QtWarningMsg,
-                     QRegularExpression(QStringLiteral("Requested STT engine type .* is not yet registered")));
+                     QRegularExpression(QStringLiteral(
+                         "Requested STT engine type .* (?:is not yet registered|requires building with)")));
 
     auto whisperEngine = SttEngineFactory::createForModelPath(QStringLiteral("/models/stt/ggml-base.en.bin"));
     QVERIFY(whisperEngine != nullptr);
@@ -55,9 +56,19 @@ void SttEngineTest::_testEngineFactoryCreate()
     QCOMPARE(whisperEngine->backendName(), QStringLiteral("whisper.cpp"));
     QCOMPARE(whisperEngine->isLoaded(), false);
 
-    // Unimplemented Phase 2 engines return nullptr safely without crashing
     auto onnxEngine = SttEngineFactory::createForModelPath(QStringLiteral("/models/stt/model.onnx"));
+#ifdef QGC_ENABLE_STT_ONNX
+    QVERIFY(onnxEngine != nullptr);
+    QCOMPARE(onnxEngine->engineType(), SttEngineType::Onnx);
+    QCOMPARE(onnxEngine->backendName(), QStringLiteral("sherpa-onnx"));
+    QCOMPARE(onnxEngine->isLoaded(), false);
+#else
     QVERIFY(onnxEngine == nullptr);
+#endif
+
+    // Unimplemented Vosk engine returns nullptr safely without crashing
+    auto voskEngine = SttEngineFactory::createForModelPath(QStringLiteral("/models/stt/vosk-model-small-en-us-0.15"));
+    QVERIFY(voskEngine == nullptr);
 }
 
 void SttEngineTest::_testDynamicModelDiscovery()

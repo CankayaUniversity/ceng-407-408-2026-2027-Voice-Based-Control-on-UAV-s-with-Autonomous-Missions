@@ -11,10 +11,10 @@
 #include <QtMultimedia/QAudioFormat>
 #include <QtQmlIntegration/QtQmlIntegration>
 
-#include "DeterministicMatcher.h"
-#include "IntentParserInterface.h"
-#include "SpeechToTextInterface.h"
-#include "SttModelManager.h"
+#include "NLU/DeterministicMatcher.h"
+#include "NLU/IntentParserInterface.h"
+#include "STT/SpeechToTextInterface.h"
+#include "STT/SttModelManager.h"
 
 class Fact;
 class AudioCapture;
