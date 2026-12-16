@@ -1,27 +1,28 @@
-# Local NLU Evaluation, Native C++ Runtime Integration, and Benchmark Policy
+# Local NLU Multi-Backend Architecture, Model-Driven Selection, and Benchmark Policy
 
 ## Context
-Phase 1 validated the end-to-end voice pipeline using `DeterministicMatcher` (regex/rule baseline). Regex matching cannot scale to natural Turkish/English phrasing, numeric/semantic parameter extraction (e.g. `"ileriye 5 hızla 20 metre git"`), STT transcription noise, composite multi-step missions, or future high-level planning. To select the optimal Phase 2 local NLU architecture without guessing, we must evaluate multiple candidate cascade parsers natively in C++ under identical offline conditions (ADR-0004, ADR-0006) without degrading QGroundControl's UI responsiveness (ADR-0008) or build maintainability.
+Phase 1 validated the end-to-end voice pipeline using `DeterministicMatcher` (regex/rule baseline). Regex matching cannot scale to natural Turkish/English phrasing, numeric/semantic parameter extraction (e.g. `"ileriye 5 hızla 20 metre git"`), STT transcription noise, composite multi-step missions, or future high-level planning. Rather than gating Phase 2 on benchmarking and choosing a single winning NLU model upfront, we implement all three complementary local NLU paradigms natively in C++ behind `IntentParserInterface` (`ADR-0004`, `ADR-0006`) and expose model-driven selection in Voice Command Settings (mirroring STT selection in `ADR-0009`), while decoupling bilingual dataset creation and comparative benchmarking into a dedicated wider-window evaluation phase (`2027-02-01` – `2027-05-15`) without degrading QGroundControl's UI responsiveness (`ADR-0008`) or build maintainability.
 
 ## Decision
-1. **Native C++ In-Process Evaluation Priority**:
-   - Implement candidate NLU backends directly in C++ behind `IntentParserInterface` rather than relying on external cloud APIs or regex fallbacks, so latency, memory, and hardware behavior reflect real QGC deployment.
+1. **Native C++ In-Process Multi-Backend Implementation**:
+   - Implement all three candidate NLU backends directly in C++ behind `IntentParserInterface` rather than relying on external cloud APIs or committing prematurely to a single backend, so operators and developers can switch models natively at runtime and benchmark hardware behavior under real QGC deployment.
    - Gate each third-party inference runtime behind opt-in CMake flags (`QGC_ENABLE_NLU_ONNX`, `QGC_ENABLE_NLU_CT2`, `QGC_ENABLE_NLU_LLAMA`) with `EXCLUDE_FROM_ALL` so QGC builds remain modular and incremental.
-   - When compiling `llama.cpp` alongside `whisper.cpp`, share a single `ggml` / `ggml-vulkan` target graph to prevent duplicate symbol conflicts.
+   - When compiling `llama.cpp` alongside `whisper.cpp`, share a single `ggml` / `ggml-vulkan` target graph to prevent duplicate symbol conflicts (`ADR-0016`).
    - *(Deferred)* Fine-tuned Joint Multi-Intent + Slot encoder training (`mDeBERTa-v3` / AGIF) and End-to-End Audio-to-Intent SLU are deferred to later phases.
-2. **Async Worker Execution & Model Lifecycle Parity (Mirroring ADR-0009)**:
+2. **Async Worker Execution, Model Lifecycle & Model-Driven Settings Selection (Mirroring ADR-0009)**:
    - Extend `IntentParserInterface` with lifecycle methods (`initialize(const NluConfig&)`, `unload()`, `isLoaded()`, `backendName()`) and structured diagnostics (`confidence`, `inferenceTimeMs`) in `IntentParseResult`.
-   - Move `IntentParserInterface::parse()` off the main Qt GUI thread onto `VoiceCommandWorker` (`QThread`), supporting background pre-warming on PTT press, configurable idle unload timeouts, and GPU acceleration with automatic CPU fallback.
-   - Provide a model-driven `IntentParserFactory` and `NluModelResolver` (`models/nlu/`) parallel to `SttEngineFactory` / `SttModelResolver`.
-3. **Candidate Architectures Under Comparative Evaluation**:
+   - Move `IntentParserInterface::parse()` off the main Qt GUI thread onto a dedicated NLU worker (`NluService` / `NluWorker` on `NluWorkerThread`, decoupled from `SttService` / `SttWorker`), supporting sequential PTT pre-warming (STT first, then NLU), configurable idle unload timeouts, and GPU acceleration with automatic CPU fallback.
+   - Follow `ADR-0009`'s SRP split: `NluModelResolver` (stateless filesystem scanner on `models/nlu/`), `NluModelManager` (stateful `QObject` managing `availableModels`, `selectedModel`, and Settings `Fact` persistence alongside built-in `DeterministicMatcher`), `IntentParserFactory` (automatic engine instantiation by model package/format), and `NluService` / `NluWorker` (NLU lifecycle, idle timer, and async parsing).
+   - Expose an **Intent Parsing (NLU)** section in `VoiceCommandSettings` / `VoiceCommandSettings.qml` (`nluSelectedModel`, `nluIdleUnloadTimeout`, `nluUseGpu`, `nluConfidenceThreshold`, `REQ-CORE-113`), hot-swapping the active parser on `NluService` / `NluWorker` and wiring `Test Speech Recognition` (`REQ-CORE-101`) to the active selected NLU parser.
+3. **Co-Existing Core Architectures & Deferred Tiered Evaluation**:
    - **Shared Layer**: Neuro-Symbolic deterministic C++ `GoalExpander` (HTN / `VehicleStateSnapshot` expansion) shared by all neural parsers.
-   - **Candidate 1**: `GLiNER2 / GLiNER2.5` via `onnxruntime` C++ (non-autoregressive unified intent + slot + schema JSON).
-   - **Candidate 2**: `Seq2Seq → UAV DSL` (`mT5`/`Flan-T5` INT8) via `CTranslate2` C++ + deterministic `DslToIntentConverter`.
-   - **Candidate 3**: `Tool-Use / Extraction SLM` (`Qwen2.5-1.5B` / `xLAM-2-1B` / `NuExtract`) via `llama.cpp` C++ + GBNF constrained decoding.
-   - **Candidate 4**: Regex-free `TieredIntentParser` combining the top Tier 1 (fast/OOD) and Tier 2 (composite/planning) parsers.
-4. **STT-Bypass Bilingual Benchmark Harness**:
-   - Maintain a version-controlled Turkish + English benchmark dataset covering five categories: (1) atomic commands, (2) parameterized commands (`speed`, `distance`, `altitude`, `heading`, `direction`, `targetVehicleId`), (3) composite multi-step missions, (4) STT-noisy transcripts, and (5) Out-of-Domain (OOD) / conversational utterances for safety rejection.
-   - Execute all candidate parsers through a dedicated STT-bypass C++ benchmark runner (`IntentParserBenchmark`) recording: Intent Accuracy, Slot F1, Command Sequence Exact-Match, OOD False-Positive Rate, p50/p95 Latency (ms), and Peak RSS Memory (MB).
+   - **Backend 1 (Milestone #4)**: `GLiNER2 / GLiNER2.5` via `onnxruntime` C++ (non-autoregressive unified intent + slot + schema JSON).
+   - **Backend 2 (Milestone #4)**: `Seq2Seq → UAV DSL` (`mT5`/`Flan-T5` INT8) via `CTranslate2` C++ + deterministic `DslToIntentConverter` (publishing a deterministic training utterance manifest so downstream benchmarking enforces zero leakage).
+   - **Backend 3 (Milestone #4)**: `Tool-Use / Extraction SLM` (`Qwen2.5-1.5B` / `xLAM-2-1B` / `NuExtract`) via `llama.cpp` C++ + GBNF constrained decoding.
+   - **Evaluation Cascade (Milestone #7)**: Regex-free `TieredIntentParser` (`#103`) combining the top Tier 1 (fast/OOD) and Tier 2 (composite/planning) parsers, evaluated comparatively alongside the three standalone backends.
+4. **Decoupled STT-Bypass Bilingual Benchmark Harness (Milestone #7, `2027-02-01` – `2027-05-15`)**:
+   - Maintain a version-controlled Turkish + English benchmark dataset (`#83`)—verified strictly disjoint from `#94`'s published training corpus—covering five categories: (1) atomic commands, (2) parameterized commands (`speed`, `distance`, `altitude`, `heading`, `direction`, `targetVehicleId`), (3) composite multi-step missions, (4) STT-noisy transcripts, and (5) Out-of-Domain (OOD) / conversational utterances for safety rejection.
+   - Execute all implemented parsers through a dedicated STT-bypass C++ benchmark runner (`IntentParserBenchmark`, `#86`) recording: Intent Accuracy, Slot F1, Command Sequence Exact-Match, OOD False-Positive Rate, Cold Load Time (ms), Warm p50/p95 Latency (ms), and CPU/GPU Peak RSS & VRAM (MB) to recommend default settings profiles and feed `ADR-0018`.
 
 ## Why
-Evaluating candidate architectures natively in C++ on an identical STT-bypass bilingual benchmark produces objective latency, memory, accuracy, and safety-rejection metrics before committing QGC to a permanent Phase 2 NLU runtime, while optional CMake flags and `VoiceCommandWorker` isolation keep QGC builds clean and the UI responsive at 60 FPS.
+Shipping all three native C++ NLU architectures behind a model-driven Settings selector (matching STT) gives operators and researchers immediate runtime flexibility while decoupling dataset authoring and comparative benchmarking into a wider post-implementation milestone prevents evaluation from blocking Phase 2 delivery and still yields objective latency, memory, accuracy, and safety-rejection baselines for `ADR-0018`.
