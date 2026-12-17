@@ -1,7 +1,29 @@
 #include "DeterministicMatcher.h"
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QHash>
 #include <QtCore/QRegularExpression>
+
+bool DeterministicMatcher::initialize(const NluConfig& config)
+{
+    _config = config;
+    return true;
+}
+
+NluConfig DeterministicMatcher::config() const
+{
+    return _config;
+}
+
+QString DeterministicMatcher::backendName() const
+{
+    return QStringLiteral("deterministic");
+}
+
+NluEngineType DeterministicMatcher::engineType() const
+{
+    return NluEngineType::Deterministic;
+}
 
 QString DeterministicMatcher::normalizeCommand(const QString& transcript, bool turkishCasing)
 {
@@ -121,11 +143,16 @@ bool DeterministicMatcher::matchClause(const QString& clause, const VehicleState
 
 IntentParseResult DeterministicMatcher::parse(const QString& transcript, const VehicleStateSnapshot& vehicleState)
 {
+    QElapsedTimer timer;
+    timer.start();
+
     IntentParseResult result;
     result.rawTranscript = transcript;
     if (transcript.trimmed().isEmpty()) {
         result.success = false;
         result.errorMessage = QStringLiteral("No recognized voice command");
+        result.confidence = 0.0f;
+        result.inferenceTimeMs = timer.elapsed();
         return result;
     }
 
@@ -145,11 +172,15 @@ IntentParseResult DeterministicMatcher::parse(const QString& transcript, const V
         }
         if (matched && !result.intents.isEmpty()) {
             result.success = true;
+            result.confidence = 1.0f;
+            result.inferenceTimeMs = timer.elapsed();
             return result;
         }
     }
     result.intents.clear();
     result.success = false;
     result.errorMessage = QStringLiteral("No recognized voice command");
+    result.confidence = 0.0f;
+    result.inferenceTimeMs = timer.elapsed();
     return result;
 }
