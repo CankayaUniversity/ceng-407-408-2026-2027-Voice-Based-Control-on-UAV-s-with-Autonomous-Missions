@@ -11,6 +11,7 @@
 #include <QtMultimedia/QAudioFormat>
 #include <QtQmlIntegration/QtQmlIntegration>
 
+#include "ConfirmationQueue.h"
 #include "NLU/DeterministicMatcher.h"
 #include "NLU/IntentParserInterface.h"
 #include "STT/SpeechToTextInterface.h"
@@ -19,8 +20,9 @@
 class Fact;
 class AudioCapture;
 class AudioDeviceManager;
+class PttShortcutHandler;
+class VoiceCommandExecutor;
 class VoiceCommandManagerTest;
-
 class VoiceCommandWorker;
 class VoiceCommandQueueRunner;
 
@@ -162,7 +164,7 @@ public:
 
     QString recognitionTestIntent() const { return _recognitionTestIntent; }
 
-    const QList<MissionIntent>& pendingIntents() const { return _pendingIntents; }
+    const QList<MissionIntent>& pendingIntents() const { return _confirmationQueue->intents(); }
 
     QVariantList pendingIntentsVariant() const;
 
@@ -170,11 +172,11 @@ public:
 
     int activePendingIntentCount() const;
 
-    QString pendingTranscript() const { return _pendingTranscript; }
+    QString pendingTranscript() const { return _confirmationQueue->transcript(); }
 
     bool hasPendingConfirmation() const
     {
-        return _sessionState == SessionState::Confirming && !_pendingIntents.isEmpty();
+        return _sessionState == SessionState::Confirming && !_confirmationQueue->isEmpty();
     }
 
     /// Toggles whether the pending command step at index is included when approved.
@@ -191,13 +193,13 @@ public:
     QVariantList executionStepsVariant() const;
 
     /// True if at least one execution step is currently retained in the tracker list.
-    bool hasExecutionSteps() const { return !_executionSteps.isEmpty(); }
+    bool hasExecutionSteps() const;
 
     /// True while a voice command sequence is actively executing.
     bool isExecuting() const;
 
     /// True when the execution step list is non-empty and no voice command is actively executing.
-    bool canClearExecutionSteps() const { return !isExecuting() && !_executionSteps.isEmpty(); }
+    bool canClearExecutionSteps() const;
 
     /// Clears all items from the execution tracker list if no voice command is actively executing.
     Q_INVOKABLE bool clearExecutionSteps();
@@ -257,7 +259,6 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private slots:
-    void _onFactValueChanged();
     void _onSttFactValueChanged();
     void _onRecordingFinished(const QByteArray& recordedPcmData, const QAudioFormat& format);
     void _onRecordingSafetyLimitReached(const QByteArray& recordedPcmData, const QAudioFormat& format);
@@ -276,8 +277,6 @@ private slots:
 
 private:
     void _setSessionState(SessionState newState);
-    bool _matchesPttKey(int key, const QString& text) const;
-    static bool _isTextInputFocused();
     SttConfig _currentResolvedConfig() const;
     NluConfig _currentResolvedNluConfig() const;
     VehicleStateSnapshot _vehicleStateSnapshot() const;
@@ -285,12 +284,10 @@ private:
     void _prewarmNluModel();
     void _scheduleNluIdleUnload();
     void _finishRecognitionTest(const QString& transcript, const QString& error);
-    void _clearPendingConfirmation();
 
     AudioCapture* _audioCapture = nullptr;
     AudioDeviceManager* _deviceManager = nullptr;
     SttModelManager* _modelManager = nullptr;
-    QPointer<Fact> _pushToTalkKeyFact;
     QPointer<Fact> _sttLanguageFact;
     QPointer<Fact> _sttUseGpuFact;
     QPointer<Fact> _sttIdleUnloadTimeoutFact;
@@ -298,11 +295,13 @@ private:
     SessionState _sessionState = SessionState::Idle;
     QThread _workerThread;
     VoiceCommandWorker* _worker = nullptr;
+    PttShortcutHandler* _pttHandler = nullptr;
+    ConfirmationQueue* _confirmationQueue = nullptr;
+    VoiceCommandExecutor* _executor = nullptr;
     DeterministicMatcher _defaultIntentParser;
     QTimer* _idleUnloadTimer = nullptr;
     QTimer* _nluIdleUnloadTimer = nullptr;
     VoiceCommandQueueRunner* _queueRunner = nullptr;
-    quint64 _approvalGeneration = 0;
     quint64 _parseGeneration = 0;
     quint64 _inFlightParseGeneration = 0;
     int _idleUnloadTimeoutMs = 300000;
@@ -312,26 +311,10 @@ private:
     bool _keepNluModelInMemory = false;
     bool _isNluModelLoaded = false;
 
-    QString _pushToTalkKey = QStringLiteral("P");
-    bool _isKeyPressed = false;
-    bool _isEventFilterInstalled = false;
     bool _vehicleCheckEnabled = true;
     bool _sttModelCheckEnabled = true;
     bool _isRecognitionTestActive = false;
     QString _recognitionTestTranscript;
     QString _recognitionTestError;
     QString _recognitionTestIntent;
-
-    struct ExecutionStepItem
-    {
-        QString displaySummary;
-        int targetVehicleId = -1;
-        ExecutionStepStatus status = ExecutionStepStatus::StepPending;
-        QString failureReason;
-    };
-
-    QList<MissionIntent> _pendingIntents;
-    QList<bool> _pendingIntentEnabled;
-    QString _pendingTranscript;
-    QList<ExecutionStepItem> _executionSteps;
 };

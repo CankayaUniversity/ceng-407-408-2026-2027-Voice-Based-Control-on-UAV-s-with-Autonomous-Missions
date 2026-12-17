@@ -1,16 +1,14 @@
 #include "VoiceCommandManager.h"
 
-#include <QtCore/QCoreApplication>
 #include <QtCore/QMetaObject>
-#include <QtGui/QGuiApplication>
-#include <QtGui/QKeyEvent>
-#include <QtGui/QKeySequence>
 
 #include "AudioCapture.h"
 #include "AudioDeviceManager.h"
+#include "Execution/VoiceCommandExecutor.h"
 #include "Fact.h"
 #include "MultiVehicleManager.h"
 #include "NLU/NluModelResolver.h"
+#include "PttShortcutHandler.h"
 #include "QGCLoggingCategory.h"
 #include "STT/SttEngineFactory.h"
 #include "Vehicle.h"
@@ -27,9 +25,11 @@ VoiceCommandManager::VoiceCommandManager(AudioCapture* capture, AudioDeviceManag
       _audioCapture(capture ? capture : AudioCapture::instance()),
       _deviceManager(deviceManager ? deviceManager : AudioDeviceManager::instance()),
       _modelManager(modelManager ? modelManager : SttModelManager::instance()),
+      _confirmationQueue(new ConfirmationQueue(this)),
+      _executor(new VoiceCommandExecutor(this)),
       _idleUnloadTimer(new QTimer(this)),
       _nluIdleUnloadTimer(new QTimer(this)),
-      _queueRunner(new VoiceCommandQueueRunner(this))
+      _queueRunner(_executor->queueRunner())
 {
     qRegisterMetaType<SttConfig>("SttConfig");
     qRegisterMetaType<SttResult>("SttResult");
@@ -37,6 +37,32 @@ VoiceCommandManager::VoiceCommandManager(AudioCapture* capture, AudioDeviceManag
     qRegisterMetaType<VehicleStateSnapshot>("VehicleStateSnapshot");
     qRegisterMetaType<IntentParseResult>("IntentParseResult");
     qRegisterMetaType<VoiceCommandManager::SessionState>("VoiceCommandManager::SessionState");
+
+    _pttHandler = new PttShortcutHandler([this]() { return isVehicleConnected(); }, this);
+    (void) connect(_pttHandler, &PttShortcutHandler::pushToTalkKeyChanged, this,
+                   &VoiceCommandManager::pushToTalkKeyChanged);
+    (void) connect(_pttHandler, &PttShortcutHandler::pttPressed, this, [this]() { (void) startRecording(); });
+    (void) connect(_pttHandler, &PttShortcutHandler::pttReleased, this, [this]() {
+        if (!_isRecognitionTestActive) {
+            stopRecording();
+        }
+    });
+
+    (void) connect(_confirmationQueue, &ConfirmationQueue::changed, this, &VoiceCommandManager::pendingIntentsChanged);
+
+    (void) connect(_executor, &VoiceCommandExecutor::stepsChanged, this, &VoiceCommandManager::executionStepsChanged);
+    (void) connect(_executor, &VoiceCommandExecutor::canClearStepsChanged, this,
+                   &VoiceCommandManager::canClearExecutionStepsChanged);
+    (void) connect(_executor, &VoiceCommandExecutor::sequenceFinished, this, [this]() {
+        _setSessionState(SessionState::Idle);
+        emit canClearExecutionStepsChanged();
+        emit voiceCommandNotification(tr("Voice command applied"));
+    });
+    (void) connect(_executor, &VoiceCommandExecutor::sequenceFailed, this, [this](const QString& message) {
+        _setSessionState(SessionState::Idle);
+        emit canClearExecutionStepsChanged();
+        emit voiceCommandWarning(message);
+    });
 
     _worker = new VoiceCommandWorker();
     _worker->moveToThread(&_workerThread);
@@ -68,74 +94,6 @@ VoiceCommandManager::VoiceCommandManager(AudioCapture* capture, AudioDeviceManag
 
     _nluIdleUnloadTimer->setSingleShot(true);
     (void) connect(_nluIdleUnloadTimer, &QTimer::timeout, this, &VoiceCommandManager::_onNluIdleTimeout);
-
-    (void) connect(this, &VoiceCommandManager::commandApproved, this, [this](const QList<MissionIntent>& intents) {
-        MultiVehicleManager* manager = MultiVehicleManager::instance();
-        const QPointer<Vehicle> vehicle = manager ? manager->activeVehicle() : nullptr;
-        const quint64 generation = ++_approvalGeneration;
-        QTimer::singleShot(0, this, [this, intents, vehicle, generation]() {
-            if (_sessionState == SessionState::Executing && _approvalGeneration == generation) {
-                _queueRunner->start(intents, vehicle);
-            }
-        });
-    });
-
-    (void) connect(_queueRunner, &VoiceCommandQueueRunner::stepStarted, this, [this](int index) {
-        if (index < 0 || index >= _executionSteps.size()) {
-            return;
-        }
-
-        for (int i = 0; i < index; ++i) {
-            if (_executionSteps[i].status == ExecutionStepStatus::StepExecuting) {
-                _executionSteps[i].status = ExecutionStepStatus::StepCompleted;
-            }
-        }
-
-        _executionSteps[index].status = ExecutionStepStatus::StepExecuting;
-        _executionSteps[index].failureReason.clear();
-        emit executionStepsChanged();
-    });
-
-    (void) connect(_queueRunner, &VoiceCommandQueueRunner::stepCompleted, this, [this](int index) {
-        if (index < 0 || index >= _executionSteps.size()) {
-            return;
-        }
-
-        _executionSteps[index].status = ExecutionStepStatus::StepCompleted;
-        emit executionStepsChanged();
-    });
-
-    // Komut Serisi Başarılı Durumu
-    (void) connect(_queueRunner, &VoiceCommandQueueRunner::sequenceFinished, this, [this]() {
-        bool updated = false;
-        for (ExecutionStepItem& step : _executionSteps) {
-            if (step.status == ExecutionStepStatus::StepExecuting) {
-                step.status = ExecutionStepStatus::StepCompleted;
-                updated = true;
-            }
-        }
-        if (updated) {
-            emit executionStepsChanged();
-        }
-
-        _setSessionState(SessionState::Idle);
-        emit canClearExecutionStepsChanged();
-        emit voiceCommandNotification(tr("Voice command applied"));
-    });
-
-    // Komut Serisi Başarısız Durumu
-    (void) connect(_queueRunner, &VoiceCommandQueueRunner::sequenceFailed, this,
-                   [this](int index, const QString& message) {
-                       if (index >= 0 && index < _executionSteps.size()) {
-                           _executionSteps[index].status = ExecutionStepStatus::StepFailed;
-                           _executionSteps[index].failureReason = message;
-                           emit executionStepsChanged();
-                       }
-
-                       _setSessionState(SessionState::Idle);
-                       emit canClearExecutionStepsChanged();
-                       emit voiceCommandWarning(message);
-                   });
 
     // Audio Capture
     if (_audioCapture) {
@@ -180,11 +138,6 @@ VoiceCommandManager::~VoiceCommandManager()
         _nluIdleUnloadTimer->stop();
     }
 
-    if (_isEventFilterInstalled && qApp) {
-        qApp->removeEventFilter(this);
-        _isEventFilterInstalled = false;
-    }
-
     _workerThread.quit();
     _workerThread.wait();
 }
@@ -197,9 +150,6 @@ VoiceCommandManager* VoiceCommandManager::instance()
 void VoiceCommandManager::init(Fact* pushToTalkKeyFact, Fact* sttSelectedModelFact, Fact* sttLanguageFact,
                                Fact* sttUseGpuFact, Fact* sttIdleUnloadTimeoutFact)
 {
-    if (_pushToTalkKeyFact) {
-        disconnect(_pushToTalkKeyFact, &Fact::rawValueChanged, this, &VoiceCommandManager::_onFactValueChanged);
-    }
     if (_sttLanguageFact) {
         disconnect(_sttLanguageFact, &Fact::rawValueChanged, this, &VoiceCommandManager::_onSttFactValueChanged);
     }
@@ -211,18 +161,9 @@ void VoiceCommandManager::init(Fact* pushToTalkKeyFact, Fact* sttSelectedModelFa
                    &VoiceCommandManager::_onSttFactValueChanged);
     }
 
-    _pushToTalkKeyFact = pushToTalkKeyFact;
     _sttLanguageFact = sttLanguageFact;
     _sttUseGpuFact = sttUseGpuFact;
     _sttIdleUnloadTimeoutFact = sttIdleUnloadTimeoutFact;
-
-    if (_pushToTalkKeyFact) {
-        const QString savedKey = _pushToTalkKeyFact->rawValue().toString().trimmed();
-        if (!savedKey.isEmpty()) {
-            _pushToTalkKey = savedKey;
-        }
-        (void) connect(_pushToTalkKeyFact, &Fact::rawValueChanged, this, &VoiceCommandManager::_onFactValueChanged);
-    }
 
     if (_sttLanguageFact) {
         (void) connect(_sttLanguageFact, &Fact::rawValueChanged, this, &VoiceCommandManager::_onSttFactValueChanged);
@@ -243,11 +184,7 @@ void VoiceCommandManager::init(Fact* pushToTalkKeyFact, Fact* sttSelectedModelFa
         _modelManager->init(sttSelectedModelFact);
     }
 
-    if (!_isEventFilterInstalled && qApp) {
-        qApp->installEventFilter(this);
-        _isEventFilterInstalled = true;
-        qCDebug(VoiceCommandManagerLog) << "Global PTT shortcut event filter installed. Key:" << _pushToTalkKey;
-    }
+    _pttHandler->init(pushToTalkKeyFact);
 
     emit microphoneActiveChanged(isMicrophoneActive());
     emit readyChanged(isReady());
@@ -338,109 +275,61 @@ void VoiceCommandManager::_setSessionState(SessionState newState)
 
 void VoiceCommandManager::resetSession()
 {
-    ++_approvalGeneration;
     ++_parseGeneration;
     _inFlightParseGeneration = 0;
-    _queueRunner->cancel();
-
-    bool updated = false;
-    for (ExecutionStepItem& step : _executionSteps) {
-        if (step.status == ExecutionStepStatus::StepExecuting) {
-            step.status = ExecutionStepStatus::StepFailed;
-            step.failureReason = tr("Execution cancelled");
-            updated = true;
-        }
-    }
-    if (updated) {
-        emit executionStepsChanged();
-    }
+    _executor->cancel();
 
     if (isRecording()) {
         stopRecording();
     }
 
-    _clearPendingConfirmation();
+    _confirmationQueue->clear();
     _setSessionState(SessionState::Idle);
     emit canClearExecutionStepsChanged();
 }
 
 QVariantList VoiceCommandManager::pendingIntentsVariant() const
 {
-    QVariantList list;
-    list.reserve(_pendingIntents.size());
-
-    for (const MissionIntent& intent : _pendingIntents) {
-        list.append(QVariant::fromValue(intent));
-    }
-
-    return list;
+    return _confirmationQueue->intentsVariant();
 }
 
 QVariantList VoiceCommandManager::pendingIntentEnabledVariant() const
 {
-    QVariantList list;
-    list.reserve(_pendingIntentEnabled.size());
-
-    for (bool enabled : _pendingIntentEnabled) {
-        list.append(enabled);
-    }
-
-    return list;
+    return _confirmationQueue->enabledVariant();
 }
 
 int VoiceCommandManager::activePendingIntentCount() const
 {
-    return static_cast<int>(std::count(_pendingIntentEnabled.cbegin(), _pendingIntentEnabled.cend(), true));
+    return _confirmationQueue->activeCount();
 }
 
 void VoiceCommandManager::togglePendingIntent(int index)
 {
-    if (_sessionState != SessionState::Confirming || index < 0 || index >= _pendingIntentEnabled.size()) {
+    if (_sessionState != SessionState::Confirming) {
         return;
     }
 
-    _pendingIntentEnabled[index] = !_pendingIntentEnabled[index];
-    emit pendingIntentsChanged();
+    _confirmationQueue->toggle(index);
 }
 
 void VoiceCommandManager::approvePendingCommand()
 {
-    if (_sessionState != SessionState::Confirming || _pendingIntents.isEmpty()) {
+    if (_sessionState != SessionState::Confirming || _confirmationQueue->isEmpty()) {
         return;
     }
 
-    QList<MissionIntent> approved;
-    approved.reserve(_pendingIntents.size());
-
-    for (qsizetype i = 0; i < _pendingIntents.size(); ++i) {
-        if (_pendingIntentEnabled.value(i, true)) {
-            approved.append(_pendingIntents.at(i));
-        }
-    }
-
+    const QList<MissionIntent> approved = _confirmationQueue->approvedIntents();
     if (approved.isEmpty()) {
         qCDebug(VoiceCommandManagerLog) << "Approval ignored: no active voice command steps selected";
         return;
     }
 
-    qCDebug(VoiceCommandManagerLog) << "Operator approved" << approved.size() << "of" << _pendingIntents.size()
-                                    << "voice command step(s)";
+    qCDebug(VoiceCommandManagerLog) << "Operator approved" << approved.size() << "of"
+                                    << _confirmationQueue->intents().size() << "voice command step(s)";
 
-    _executionSteps.clear();
-    _executionSteps.reserve(approved.size());
-    for (const MissionIntent& intent : approved) {
-        const QString summary = intent.displaySummary.trimmed();
-        _executionSteps.append({
-            .displaySummary = summary.isEmpty() ? QStringLiteral("Voice") : summary,
-            .targetVehicleId = intent.targetVehicleId,
-            .status = ExecutionStepStatus::StepPending,
-            .failureReason = {},
-        });
-    }
-    emit executionStepsChanged();
-
-    _clearPendingConfirmation();
+    _confirmationQueue->clear();
     _setSessionState(SessionState::Executing);
+    _executor->execute(approved);
     emit canClearExecutionStepsChanged();
 
     emit commandApproved(approved);
@@ -448,63 +337,41 @@ void VoiceCommandManager::approvePendingCommand()
 
 QVariantList VoiceCommandManager::executionStepsVariant() const
 {
-    QVariantList list;
-    list.reserve(_executionSteps.size());
+    return _executor->stepsVariant();
+}
 
-    for (const ExecutionStepItem& step : _executionSteps) {
-        QVariantMap item;
-        item.insert(QStringLiteral("displaySummary"), step.displaySummary);
-        item.insert(QStringLiteral("targetVehicleId"), step.targetVehicleId);
-        item.insert(QStringLiteral("status"), static_cast<int>(step.status));
-        item.insert(QStringLiteral("failureReason"), step.failureReason);
-        list.append(item);
-    }
-
-    return list;
+bool VoiceCommandManager::hasExecutionSteps() const
+{
+    return _executor->hasSteps();
 }
 
 bool VoiceCommandManager::isExecuting() const
 {
-    return _sessionState == SessionState::Executing || (_queueRunner && _queueRunner->isRunning());
+    return _sessionState == SessionState::Executing || _executor->isExecuting();
+}
+
+bool VoiceCommandManager::canClearExecutionSteps() const
+{
+    return _executor->canClearSteps(_sessionState == SessionState::Executing);
 }
 
 bool VoiceCommandManager::clearExecutionSteps()
 {
-    if (isExecuting() || _executionSteps.isEmpty()) {
-        return false;
-    }
-
-    _executionSteps.clear();
-    emit executionStepsChanged();
-    emit canClearExecutionStepsChanged();
-    return true;
+    return _executor->clearSteps(_sessionState == SessionState::Executing);
 }
 
 void VoiceCommandManager::rejectPendingCommand()
 {
-    if (_sessionState != SessionState::Confirming && _pendingIntents.isEmpty()) {
+    if (_sessionState != SessionState::Confirming && _confirmationQueue->isEmpty()) {
         return;
     }
 
     qCDebug(VoiceCommandManagerLog) << "Operator rejected pending voice command sequence";
 
-    _clearPendingConfirmation();
+    _confirmationQueue->clear();
     _setSessionState(SessionState::Idle);
 
     emit commandRejected();
-}
-
-void VoiceCommandManager::_clearPendingConfirmation()
-{
-    if (_pendingIntents.isEmpty() && _pendingIntentEnabled.isEmpty() && _pendingTranscript.isEmpty()) {
-        return;
-    }
-
-    _pendingIntents.clear();
-    _pendingIntentEnabled.clear();
-    _pendingTranscript.clear();
-
-    emit pendingIntentsChanged();
 }
 
 bool VoiceCommandManager::isRecording() const
@@ -514,24 +381,12 @@ bool VoiceCommandManager::isRecording() const
 
 QString VoiceCommandManager::pushToTalkKey() const
 {
-    return _pushToTalkKey;
+    return _pttHandler->pushToTalkKey();
 }
 
 void VoiceCommandManager::setPushToTalkKey(const QString& key)
 {
-    const QString trimmed = key.trimmed();
-    if (_pushToTalkKey == trimmed || trimmed.isEmpty()) {
-        return;
-    }
-
-    _pushToTalkKey = trimmed;
-
-    if (_pushToTalkKeyFact && _pushToTalkKeyFact->rawValue().toString() != trimmed) {
-        _pushToTalkKeyFact->setRawValue(trimmed);
-    }
-
-    emit pushToTalkKeyChanged(_pushToTalkKey);
-    qCDebug(VoiceCommandManagerLog) << "Push-to-Talk shortcut updated to:" << _pushToTalkKey;
+    _pttHandler->setPushToTalkKey(key);
 }
 
 bool VoiceCommandManager::isMicrophoneActive() const
@@ -827,66 +682,7 @@ void VoiceCommandManager::_finishRecognitionTest(const QString& transcript, cons
 
 bool VoiceCommandManager::eventFilter(QObject* watched, QEvent* event)
 {
-    Q_UNUSED(watched);
-
-    if (!event) {
-        return false;
-    }
-
-    const QEvent::Type type = event->type();
-    if (type != QEvent::KeyPress && type != QEvent::KeyRelease) {
-        return false;
-    }
-
-    auto* keyEvent = static_cast<QKeyEvent*>(event);
-    if (keyEvent->isAutoRepeat()) {
-        return false;
-    }
-
-    if (type == QEvent::KeyPress) {
-        if (_isTextInputFocused()) {
-            return false;
-        }
-
-        if (_matchesPttKey(keyEvent->key(), keyEvent->text())) {
-            if (!isVehicleConnected()) {
-                qCDebug(VoiceCommandManagerLog) << "PTT key ignored: No active vehicle connected";
-                return false;
-            }
-
-            _isKeyPressed = true;
-            (void) startRecording();
-
-            return true;
-        }
-    } else if (type == QEvent::KeyRelease) {
-        if (_isKeyPressed && _matchesPttKey(keyEvent->key(), keyEvent->text())) {
-            _isKeyPressed = false;
-
-            if (!_isRecognitionTestActive) {
-                stopRecording();
-            }
-
-            return true;
-        }
-    }
-
-    return false;
-}
-
-void VoiceCommandManager::_onFactValueChanged()
-{
-    if (!_pushToTalkKeyFact) {
-        return;
-    }
-
-    const QString newKey = _pushToTalkKeyFact->rawValue().toString().trimmed();
-    if (!newKey.isEmpty() && newKey != _pushToTalkKey) {
-        _pushToTalkKey = newKey;
-
-        emit pushToTalkKeyChanged(_pushToTalkKey);
-        qCDebug(VoiceCommandManagerLog) << "Push-to-Talk key updated from Fact:" << _pushToTalkKey;
-    }
+    return _pttHandler ? _pttHandler->eventFilter(watched, event) : false;
 }
 
 void VoiceCommandManager::_onRecordingFinished(const QByteArray& recordedPcmData, const QAudioFormat& format)
@@ -1069,13 +865,9 @@ void VoiceCommandManager::_onIntentParsingFinished(const IntentParseResult& pars
         return;
     }
 
-    _pendingIntents = parsed.intents;
-    _pendingIntentEnabled = QList<bool>(_pendingIntents.size(), true);
-    _pendingTranscript = parsed.rawTranscript;
-
+    _confirmationQueue->setPending(parsed.intents, parsed.rawTranscript);
     _setSessionState(SessionState::Confirming);
 
-    emit pendingIntentsChanged();
     emit commandConfirmationRequested(parsed);
 }
 
@@ -1099,47 +891,4 @@ void VoiceCommandManager::_onIdleTimeout()
     } else if (!_keepModelInMemory && _idleUnloadTimeoutMs > 0) {
         _idleUnloadTimer->start(_idleUnloadTimeoutMs);
     }
-}
-
-bool VoiceCommandManager::_matchesPttKey(int key, const QString& text) const
-{
-    if (_pushToTalkKey.isEmpty()) {
-        return false;
-    }
-
-    if (_pushToTalkKey.length() == 1) {
-        if (!text.isEmpty() && text.compare(_pushToTalkKey, Qt::CaseInsensitive) == 0) {
-            return true;
-        }
-
-        const QChar targetChar = _pushToTalkKey.at(0).toUpper();
-
-        if (key == targetChar.unicode()) {
-            return true;
-        }
-    } else {
-        const QKeySequence seq(_pushToTalkKey);
-
-        if (!seq.isEmpty() && key == seq[0].toCombined()) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-bool VoiceCommandManager::_isTextInputFocused()
-{
-    QObject* focusObj = QGuiApplication::focusObject();
-    if (!focusObj) {
-        return false;
-    }
-
-    const QString className = QString::fromLatin1(focusObj->metaObject()->className());
-
-    return (className.contains(QStringLiteral("TextInput"), Qt::CaseInsensitive) ||
-            className.contains(QStringLiteral("TextEdit"), Qt::CaseInsensitive) ||
-            className.contains(QStringLiteral("TextField"), Qt::CaseInsensitive) ||
-            className.contains(QStringLiteral("FactTextField"), Qt::CaseInsensitive) ||
-            className.contains(QStringLiteral("LineEdit"), Qt::CaseInsensitive));
 }

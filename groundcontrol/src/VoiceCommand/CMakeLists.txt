@@ -38,7 +38,13 @@ target_sources(${CMAKE_PROJECT_NAME}
         NLU/IntentParserInterface.h
         NLU/NluModelResolver.cc
         NLU/NluModelResolver.h
+        ConfirmationQueue.cc
+        ConfirmationQueue.h
+        Execution/VoiceCommandExecutor.cc
+        Execution/VoiceCommandExecutor.h
         MissionIntent.h
+        PttShortcutHandler.cc
+        PttShortcutHandler.h
         STT/SpeechToTextInterface.h
         STT/SttEngineFactory.cc
         STT/SttEngineFactory.h
