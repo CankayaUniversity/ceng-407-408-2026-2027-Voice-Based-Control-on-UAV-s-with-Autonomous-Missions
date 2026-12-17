@@ -37,5 +37,6 @@ private:
 
     IntentParserInterface* _intentParser = nullptr;
     bool _ownsIntentParser = false;
+    bool _fallbackActive = false;
     NluConfig _currentConfig;
 };

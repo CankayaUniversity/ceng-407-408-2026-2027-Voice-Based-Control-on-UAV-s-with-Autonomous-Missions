@@ -19,6 +19,7 @@ void NluWorker::setIntentParser(IntentParserInterface* parser, bool takeOwnershi
     }
     _intentParser = parser;
     _ownsIntentParser = takeOwnership;
+    _fallbackActive = false;
 }
 
 bool NluWorker::_isInjectedOrCustomParser() const
@@ -28,7 +29,7 @@ bool NluWorker::_isInjectedOrCustomParser() const
 
 void NluWorker::_ensureIntentParserForConfig(const NluConfig& config)
 {
-    if (_isInjectedOrCustomParser()) {
+    if (_isInjectedOrCustomParser() || _fallbackActive) {
         return;
     }
 
@@ -40,12 +41,16 @@ void NluWorker::_ensureIntentParserForConfig(const NluConfig& config)
 
 void NluWorker::updateConfig(const NluConfig& config)
 {
+    if (_currentConfig.modelPath != config.modelPath) {
+        _fallbackActive = false;
+    }
     _currentConfig = config;
 }
 
 void NluWorker::initializeModel(const NluConfig& config)
 {
     _currentConfig = config;
+    _fallbackActive = false;
 
     if (_isInjectedOrCustomParser()) {
         const bool ok = _intentParser->initialize(config);
@@ -66,6 +71,7 @@ void NluWorker::initializeModel(const NluConfig& config)
     if (expectedType != NluEngineType::Deterministic) {
         setIntentParser(IntentParserFactory::create(NluEngineType::Deterministic).release(), true);
         if (_intentParser && _intentParser->initialize(config)) {
+            _fallbackActive = true;
             emit activeBackendChanged(
                 _intentParser->backendName(),
                 QStringLiteral(
