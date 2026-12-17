@@ -36,6 +36,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         NLU/IntentParserFactory.cc
         NLU/IntentParserFactory.h
         NLU/IntentParserInterface.h
+        NLU/NluModelManager.cc
+        NLU/NluModelManager.h
         NLU/NluModelResolver.cc
         NLU/NluModelResolver.h
         NLU/NluService.cc

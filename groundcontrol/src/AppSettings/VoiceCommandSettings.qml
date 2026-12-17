@@ -14,6 +14,7 @@ SettingsPage {
 
     readonly property var _voiceSettings: QGroundControl.settingsManager.voiceCommandSettings
     readonly property var _modelManager: QGroundControl.voiceCommandManager ? QGroundControl.voiceCommandManager.sttModelManager : null
+    readonly property var _nluModelManager: QGroundControl.voiceCommandManager ? QGroundControl.voiceCommandManager.nluModelManager : null
     readonly property var _voiceManager: QGroundControl.voiceCommandManager
 
     SettingsGroupLayout {
@@ -427,6 +428,108 @@ SettingsPage {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             text: qsTr("Dynamically scans models/stt/ for offline speech recognition models. The compatible inference engine is selected automatically based on the model file.")
+            font.pointSize: ScreenTools.smallFontPointSize
+        }
+    }
+
+    SettingsGroupLayout {
+        heading: qsTr("Intent Parsing (NLU)")
+        Layout.fillWidth: true
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: ScreenTools.defaultFontPixelHeight / 2
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: ScreenTools.defaultFontPixelWidth * 2
+
+                QGCLabel {
+                    text: qsTr("NLU Model")
+                    Layout.fillWidth: true
+                }
+
+                QGCComboBox {
+                    id: nluModelComboBox
+                    Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 28
+                    model: root._nluModelManager ? root._nluModelManager.availableModels : []
+                    currentIndex: root._nluModelManager ? root._nluModelManager.selectedModelIndex : -1
+                    enabled: root._nluModelManager ? root._nluModelManager.availableModels.length > 0 : false
+
+                    onActivated: (index) => {
+                        if (root._nluModelManager) {
+                            root._nluModelManager.selectedModelIndex = index
+                        }
+                    }
+
+                    Connections {
+                        target: root._nluModelManager
+
+                        function onSelectedModelIndexChanged(index) {
+                            if (nluModelComboBox.currentIndex !== index) {
+                                nluModelComboBox.currentIndex = index
+                            }
+                        }
+
+                        function onAvailableModelsChanged() {
+                            var idx = root._nluModelManager ? root._nluModelManager.selectedModelIndex : -1
+                            if (nluModelComboBox.currentIndex !== idx) {
+                                nluModelComboBox.currentIndex = idx
+                            }
+                        }
+                    }
+                }
+
+                QGCButton {
+                    text: qsTr("Refresh")
+                    onClicked: {
+                        if (root._nluModelManager) {
+                            root._nluModelManager.refreshModels()
+                        }
+                    }
+                }
+            }
+
+            QGCLabel {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: root._voiceManager ? root._voiceManager.nluStatusWarning : ""
+                visible: root._voiceManager && root._voiceManager.nluStatusWarning !== ""
+                font.pointSize: ScreenTools.smallFontPointSize
+                color: qgcPal.colorOrange
+            }
+
+            QGCLabel {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("No external NLU models found in models/nlu/. Using built-in DeterministicMatcher; place ONNX (GLiNER2), CTranslate2 (Seq2Seq DSL), or GGUF (llama.cpp) models in models/nlu/ to enable neural NLU.")
+                visible: root._nluModelManager ? root._nluModelManager.availableModels.length <= 1 : true
+                font.pointSize: ScreenTools.smallFontPointSize
+            }
+        }
+
+        LabelledFactComboBox {
+            Layout.fillWidth: true
+            label: qsTr("Model Memory Timeout")
+            fact: root._voiceSettings.nluIdleUnloadTimeout
+        }
+
+        FactCheckBoxSlider {
+            Layout.fillWidth: true
+            text: qsTr("GPU Acceleration (Fallback to CPU)")
+            fact: root._voiceSettings.nluUseGpu
+        }
+
+        LabelledFactTextField {
+            Layout.fillWidth: true
+            label: qsTr("Confidence Threshold")
+            fact: root._voiceSettings.nluConfidenceThreshold
+        }
+
+        QGCLabel {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: qsTr("Dynamically scans models/nlu/ alongside built-in DeterministicMatcher. The compatible NLU backend is resolved automatically based on the selected model.")
             font.pointSize: ScreenTools.smallFontPointSize
         }
     }

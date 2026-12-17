@@ -9,13 +9,15 @@
 #include "QGCLoggingCategory.h"
 #include "STT/SttService.h"
 #include "Vehicle.h"
+#include "VoiceCommandSettings.h"
 
 QGC_LOGGING_CATEGORY(VoiceCommandManagerLog, "VoiceCommand.VoiceCommandManager")
 
 Q_APPLICATION_STATIC(VoiceCommandManager, _voiceCommandManager);
 
 VoiceCommandManager::VoiceCommandManager(AudioCapture* capture, AudioDeviceManager* deviceManager,
-                                         SttModelManager* modelManager, QObject* parent)
+                                         SttModelManager* modelManager, QObject* parent,
+                                         NluModelManager* nluModelManager)
     : QObject(parent),
       _audioCapture(capture ? capture : AudioCapture::instance()),
       _deviceManager(deviceManager ? deviceManager : AudioDeviceManager::instance()),
@@ -32,7 +34,7 @@ VoiceCommandManager::VoiceCommandManager(AudioCapture* capture, AudioDeviceManag
     _pttHandler = new PttShortcutHandler([this]() { return isVehicleConnected(); }, this);
     _sttService = new SttService(modelManager, isSessionBusy, this);
     _nluService = new NluService(
-        isSessionBusy, [this]() { return _sttService ? _sttService->languageSettingIndex() : 0; }, this);
+        nluModelManager, isSessionBusy, [this]() { return _sttService ? _sttService->languageSettingIndex() : 0; }, this);
 
     (void) connect(_pttHandler, &PttShortcutHandler::pushToTalkKeyChanged, this,
                    &VoiceCommandManager::pushToTalkKeyChanged);
@@ -58,6 +60,7 @@ VoiceCommandManager::VoiceCommandManager(AudioCapture* capture, AudioDeviceManag
                    &VoiceCommandManager::_onTranscriptionFinished);
 
     (void) connect(_nluService, &NluService::modelLoadedChanged, this, &VoiceCommandManager::nluModelLoadedChanged);
+    (void) connect(_nluService, &NluService::statusChanged, this, &VoiceCommandManager::nluStatusChanged);
     (void) connect(_nluService, &NluService::parsingFinished, this, &VoiceCommandManager::_onIntentParsingFinished);
 
     (void) connect(_confirmationQueue, &ConfirmationQueue::changed, this, &VoiceCommandManager::pendingIntentsChanged);
@@ -113,10 +116,24 @@ VoiceCommandManager* VoiceCommandManager::instance()
     return _voiceCommandManager();
 }
 
+void VoiceCommandManager::initFromSettings(VoiceCommandSettings* settings)
+{
+    if (!settings) {
+        init();
+        return;
+    }
+
+    init(settings->pushToTalkKey(), settings->sttSelectedModel(), settings->sttLanguage(), settings->sttUseGpu(),
+         settings->sttIdleUnloadTimeout(), settings->nluSelectedModel(), settings->nluIdleUnloadTimeout(),
+         settings->nluUseGpu(), settings->nluConfidenceThreshold());
+}
+
 void VoiceCommandManager::init(Fact* pushToTalkKeyFact, Fact* sttSelectedModelFact, Fact* sttLanguageFact,
-                               Fact* sttUseGpuFact, Fact* sttIdleUnloadTimeoutFact)
+                               Fact* sttUseGpuFact, Fact* sttIdleUnloadTimeoutFact, Fact* nluSelectedModelFact,
+                               Fact* nluIdleUnloadTimeoutFact, Fact* nluUseGpuFact, Fact* nluConfidenceThresholdFact)
 {
     _sttService->init(sttSelectedModelFact, sttLanguageFact, sttUseGpuFact, sttIdleUnloadTimeoutFact);
+    _nluService->init(nluSelectedModelFact, nluIdleUnloadTimeoutFact, nluUseGpuFact, nluConfidenceThresholdFact);
     _pttHandler->init(pushToTalkKeyFact);
 
     emit microphoneActiveChanged(isMicrophoneActive());
@@ -126,6 +143,21 @@ void VoiceCommandManager::init(Fact* pushToTalkKeyFact, Fact* sttSelectedModelFa
 SttModelManager* VoiceCommandManager::sttModelManager() const
 {
     return _sttService ? _sttService->modelManager() : nullptr;
+}
+
+NluModelManager* VoiceCommandManager::nluModelManager() const
+{
+    return _nluService ? _nluService->modelManager() : nullptr;
+}
+
+QString VoiceCommandManager::activeNluBackend() const
+{
+    return _nluService ? _nluService->activeBackendName() : QStringLiteral("deterministic");
+}
+
+QString VoiceCommandManager::nluStatusWarning() const
+{
+    return _nluService ? _nluService->statusWarning() : QString();
 }
 
 VehicleStateSnapshot VoiceCommandManager::_vehicleStateSnapshot() const
@@ -182,6 +214,10 @@ void VoiceCommandManager::resetSession()
 
     if (isRecording()) {
         stopRecording();
+    }
+    if (_isRecognitionTestActive) {
+        _isRecognitionTestActive = false;
+        emit recognitionTestActiveChanged(false);
     }
 
     _confirmationQueue->clear();
@@ -493,7 +529,7 @@ bool VoiceCommandManager::startRecognitionTest()
     _nluService->stopIdleTimer();
 
     _setSessionState(SessionState::Listening);
-    (void) _sttService->prewarm();
+    _startSequentialPrewarm();
 
     return true;
 }
@@ -505,22 +541,12 @@ void VoiceCommandManager::stopRecognitionTest()
     }
 }
 
-void VoiceCommandManager::_finishRecognitionTest(const QString& transcript, const QString& error)
+void VoiceCommandManager::_finishRecognitionTest(const QString& transcript, const QString& error,
+                                                 const QString& intentSummary)
 {
     _recognitionTestTranscript = transcript;
     _recognitionTestError = error;
-    _recognitionTestIntent.clear();
-
-    if (error.isEmpty() && !transcript.isEmpty()) {
-        const IntentParseResult parsed = _defaultIntentParser.parse(transcript, _vehicleStateSnapshot());
-        if (parsed.success) {
-            QStringList summaries;
-            for (const MissionIntent& intent : parsed.intents) {
-                summaries.append(intent.displaySummary);
-            }
-            _recognitionTestIntent = summaries.join(QStringLiteral(" → "));
-        }
-    }
+    _recognitionTestIntent = intentSummary;
 
     emit recognitionTestResultChanged();
 
@@ -610,7 +636,8 @@ void VoiceCommandManager::_onTranscriptionFinished(const SttResult& result)
         } else if (result.text.trimmed().isEmpty()) {
             _finishRecognitionTest(QString(), tr("No speech recognized. Try speaking again."));
         } else {
-            _finishRecognitionTest(result.text.trimmed(), QString());
+            _recognitionTestTranscript = result.text.trimmed();
+            _nluService->parse(_recognitionTestTranscript, _vehicleStateSnapshot());
         }
         return;
     }
@@ -633,6 +660,19 @@ void VoiceCommandManager::_onIntentParsingFinished(const IntentParseResult& pars
 {
     qCDebug(VoiceCommandManagerLog) << "NLU intent parsing finished. Success:" << parsed.success
                                     << "Time:" << parsed.inferenceTimeMs << "ms";
+
+    if (_isRecognitionTestActive) {
+        QString intentSummary;
+        if (parsed.success && !parsed.intents.isEmpty()) {
+            QStringList summaries;
+            for (const MissionIntent& intent : parsed.intents) {
+                summaries.append(intent.displaySummary);
+            }
+            intentSummary = summaries.join(QStringLiteral(" → "));
+        }
+        _finishRecognitionTest(_recognitionTestTranscript, QString(), intentSummary);
+        return;
+    }
 
     if (!parsed.success || parsed.intents.isEmpty()) {
         qCWarning(VoiceCommandManagerLog) << "Voice intent mapping failed:" << parsed.errorMessage;

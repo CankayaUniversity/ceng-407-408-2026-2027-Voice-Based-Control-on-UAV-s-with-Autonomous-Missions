@@ -9,8 +9,8 @@
 #include <QtQmlIntegration/QtQmlIntegration>
 
 #include "ConfirmationQueue.h"
-#include "NLU/DeterministicMatcher.h"
 #include "NLU/IntentParserInterface.h"
+#include "NLU/NluModelManager.h"
 #include "STT/SpeechToTextInterface.h"
 #include "STT/SttModelManager.h"
 
@@ -23,6 +23,7 @@ class SttService;
 class VoiceCommandExecutor;
 class VoiceCommandManagerTest;
 class VoiceCommandQueueRunner;
+class VoiceCommandSettings;
 
 /// \brief VoiceCommandManager is the thin pipeline orchestrator and QML facade coordinating
 /// PTT input, audio capture, STT, NLU, operator confirmation, and command execution.
@@ -58,6 +59,9 @@ public:
     Q_PROPERTY(SessionState sessionState READ sessionState NOTIFY sessionStateChanged)
     Q_PROPERTY(QString sessionStateString READ sessionStateString NOTIFY sessionStateChanged)
     Q_PROPERTY(SttModelManager* sttModelManager READ sttModelManager CONSTANT)
+    Q_PROPERTY(NluModelManager* nluModelManager READ nluModelManager CONSTANT)
+    Q_PROPERTY(QString activeNluBackend READ activeNluBackend NOTIFY nluStatusChanged)
+    Q_PROPERTY(QString nluStatusWarning READ nluStatusWarning NOTIFY nluStatusChanged)
     Q_PROPERTY(bool isRecording READ isRecording NOTIFY isRecordingChanged)
     Q_PROPERTY(QString pushToTalkKey READ pushToTalkKey WRITE setPushToTalkKey NOTIFY pushToTalkKeyChanged)
     Q_PROPERTY(bool isMicrophoneActive READ isMicrophoneActive NOTIFY microphoneActiveChanged)
@@ -81,15 +85,22 @@ public:
     Q_PROPERTY(bool canClearExecutionSteps READ canClearExecutionSteps NOTIFY canClearExecutionStepsChanged)
 
     explicit VoiceCommandManager(AudioCapture* capture = nullptr, AudioDeviceManager* deviceManager = nullptr,
-                                 SttModelManager* modelManager = nullptr, QObject* parent = nullptr);
+                                 SttModelManager* modelManager = nullptr, QObject* parent = nullptr,
+                                 NluModelManager* nluModelManager = nullptr);
     ~VoiceCommandManager() override;
 
     static VoiceCommandManager* instance();
 
+    void initFromSettings(VoiceCommandSettings* settings);
     void init(Fact* pushToTalkKeyFact = nullptr, Fact* sttSelectedModelFact = nullptr, Fact* sttLanguageFact = nullptr,
-              Fact* sttUseGpuFact = nullptr, Fact* sttIdleUnloadTimeoutFact = nullptr);
+              Fact* sttUseGpuFact = nullptr, Fact* sttIdleUnloadTimeoutFact = nullptr,
+              Fact* nluSelectedModelFact = nullptr, Fact* nluIdleUnloadTimeoutFact = nullptr,
+              Fact* nluUseGpuFact = nullptr, Fact* nluConfidenceThresholdFact = nullptr);
 
     SttModelManager* sttModelManager() const;
+    NluModelManager* nluModelManager() const;
+    QString activeNluBackend() const;
+    QString nluStatusWarning() const;
 
     SessionState sessionState() const { return _sessionState; }
 
@@ -210,6 +221,7 @@ signals:
     void readyChanged(bool ready);
     void modelLoadedChanged(bool loaded);
     void nluModelLoadedChanged(bool loaded);
+    void nluStatusChanged();
     void recognitionTestActiveChanged(bool active);
     void recognitionTestResultChanged();
     void pendingIntentsChanged();
@@ -258,7 +270,8 @@ private:
     VehicleStateSnapshot _vehicleStateSnapshot() const;
     void _startSequentialPrewarm();
     void _prewarmNluModel();
-    void _finishRecognitionTest(const QString& transcript, const QString& error);
+    void _finishRecognitionTest(const QString& transcript, const QString& error,
+                                const QString& intentSummary = QString());
 
     AudioCapture* _audioCapture = nullptr;
     AudioDeviceManager* _deviceManager = nullptr;
@@ -269,7 +282,6 @@ private:
     NluService* _nluService = nullptr;
     ConfirmationQueue* _confirmationQueue = nullptr;
     VoiceCommandExecutor* _executor = nullptr;
-    DeterministicMatcher _defaultIntentParser;
     VoiceCommandQueueRunner* _queueRunner = nullptr;
 
     bool _pendingNluPrewarmAfterStt = false;
