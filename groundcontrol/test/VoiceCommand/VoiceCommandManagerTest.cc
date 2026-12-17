@@ -9,12 +9,15 @@
 #include <QtGui/QKeyEvent>
 #include <QtTest/QSignalSpy>
 #include <atomic>
+#include <functional>
 
 #include "AudioCapture.h"
 #include "AudioDeviceManager.h"
 #include "NLU/IntentParserInterface.h"
+#include "NLU/NluService.h"
 #include "PttShortcutHandler.h"
 #include "STT/SpeechToTextInterface.h"
+#include "STT/SttService.h"
 #include "VoiceCommandManager.h"
 #include "VoiceCommandQueueRunner.h"
 
@@ -25,9 +28,19 @@ class MockSttEngine : public SpeechToTextInterface
 public:
     bool initialize(const SttConfig& config) override
     {
+        if (_onInitStart) {
+            _onInitStart();
+        }
+        if (_initDelayMs > 0) {
+            QThread::msleep(static_cast<unsigned long>(_initDelayMs));
+        }
         _config = config;
         _loaded = true;
+        _lastInitThread = QThread::currentThread();
         _initCount++;
+        if (_onInitEnd) {
+            _onInitEnd();
+        }
         return true;
     }
 
@@ -56,6 +69,10 @@ public:
     int _initCount = 0;
     int _unloadCount = 0;
     int _transcribeCount = 0;
+    int _initDelayMs = 0;
+    std::atomic<QThread*> _lastInitThread{nullptr};
+    std::function<void()> _onInitStart;
+    std::function<void()> _onInitEnd;
     SttConfig _config;
     SttResult _mockResult{true, QStringLiteral("arm the drone"), 0.95f, 10, QString()};
 };
@@ -74,6 +91,9 @@ class MockIntentParser : public IntentParserInterface
 public:
     bool initialize(const NluConfig& config) override
     {
+        if (_onInitStart) {
+            _onInitStart();
+        }
         _lastConfig = config;
         _loaded = true;
         _lastInitThread = QThread::currentThread();
@@ -117,6 +137,7 @@ public:
     std::atomic<QThread*> _lastInitThread{nullptr};
     std::atomic<QThread*> _lastUnloadThread{nullptr};
     std::atomic<QThread*> _lastParseThread{nullptr};
+    std::function<void()> _onInitStart;
     NluConfig _lastConfig;
     IntentParseResult _mockResult{true, QString(), {}, QString(), 0.95f, 5};
 };
@@ -954,7 +975,8 @@ void VoiceCommandManagerTest::_testAsyncIntentParsingRunsOnWorkerThread()
     QCOMPARE(mockParser->_parseCount.load(), 1);
     QVERIFY(mockParser->_lastParseThread.load() != nullptr);
     QVERIFY(mockParser->_lastParseThread.load() != QThread::currentThread());
-    QCOMPARE(mockParser->_lastParseThread.load(), &manager->_workerThread);
+    QVERIFY(manager->_nluService->workerThread() != manager->_sttService->workerThread());
+    QCOMPARE(mockParser->_lastParseThread.load(), manager->_nluService->workerThread());
     QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Confirming);
 
     const IntentParseResult emitted = confirmationSpy.first().first().value<IntentParseResult>();
@@ -976,7 +998,7 @@ void VoiceCommandManagerTest::_testAsyncIntentParsingRunsOnWorkerThread()
     manager->_onTranscriptionFinished({true, QStringLiteral("custom utterance"), 0.95f, 10, {}});
     QVERIFY(confirmationSpy.count() == 2 || confirmationSpy.wait(1000));
     QCOMPARE(stackParser._parseCount.load(), 1);
-    QCOMPARE(stackParser._lastParseThread.load(), &manager->_workerThread);
+    QCOMPARE(stackParser._lastParseThread.load(), manager->_nluService->workerThread());
 
     manager->resetSession();
     manager->setIntentParser(nullptr);
@@ -1010,7 +1032,7 @@ void VoiceCommandManagerTest::_testNluPreWarmAndIdleUnloadLifecycle()
     QVERIFY(nluLoadedSpy.wait(1000));
     QCOMPARE(manager->isNluModelLoaded(), true);
     QCOMPARE(mockParser->_initCount.load(), 1);
-    QCOMPARE(mockParser->_lastInitThread.load(), &manager->_workerThread);
+    QCOMPARE(mockParser->_lastInitThread.load(), manager->_nluService->workerThread());
 
     // Independent NLU idle unload timer releases memory without modifying STT idle timeout (ADR-0018)
     manager->setNluIdleUnloadTimeout(50);
@@ -1023,7 +1045,7 @@ void VoiceCommandManagerTest::_testNluPreWarmAndIdleUnloadLifecycle()
     QVERIFY(nluLoadedSpy.wait(1000));
     QCOMPARE(manager->isNluModelLoaded(), false);
     QCOMPARE(mockParser->_unloadCount.load(), 1);
-    QCOMPARE(mockParser->_lastUnloadThread.load(), &manager->_workerThread);
+    QCOMPARE(mockParser->_lastUnloadThread.load(), manager->_nluService->workerThread());
 
     // keepNluModelInMemory prevents idle unload after re-initialization
     manager->resetSession();
@@ -1060,6 +1082,58 @@ void VoiceCommandManagerTest::_testStaleParseIgnoredAfterResetSession()
     QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Idle);
     QCOMPARE(confirmationSpy.count(), 0);
     QVERIFY(manager->pendingIntents().isEmpty());
+}
+
+void VoiceCommandManagerTest::_testSequentialPreWarmOrdersSttBeforeNlu()
+{
+    VoiceCommandManager* manager = VoiceCommandManager::instance();
+    QTemporaryDir modelDir;
+    QVERIFY(modelDir.isValid());
+    QFile model(QDir(modelDir.path()).filePath(QStringLiteral("ggml-base.en.bin")));
+    QVERIFY(model.open(QIODevice::WriteOnly));
+    QVERIFY(model.write("GGML_MODEL") > 0);
+    model.close();
+    manager->sttModelManager()->setSearchOverride(modelDir.path(), true);
+
+    std::atomic<int> sequence{0};
+    std::atomic<int> sttStartSeq{0};
+    std::atomic<int> sttEndSeq{0};
+    std::atomic<int> nluStartSeq{0};
+
+    auto* mockStt = new MockSttEngine();
+    mockStt->_loaded = false;
+    mockStt->_initDelayMs = 40;
+    mockStt->_onInitStart = [&sequence, &sttStartSeq]() { sttStartSeq = ++sequence; };
+    mockStt->_onInitEnd = [&sequence, &sttEndSeq]() { sttEndSeq = ++sequence; };
+    manager->setSttEngine(mockStt, true);
+
+    auto* mockNlu = new MockIntentParser();
+    mockNlu->_loaded = false;
+    mockNlu->_onInitStart = [&sequence, &nluStartSeq]() { nluStartSeq = ++sequence; };
+    manager->setIntentParser(mockNlu, true);
+
+    QCOMPARE(manager->isSttModelLoaded(), false);
+    QCOMPARE(manager->isNluModelLoaded(), false);
+
+    QSignalSpy sttLoadedSpy(manager, &VoiceCommandManager::modelLoadedChanged);
+    QSignalSpy nluLoadedSpy(manager, &VoiceCommandManager::nluModelLoadedChanged);
+
+    manager->_startSequentialPrewarm();
+
+    QTRY_COMPARE_WITH_TIMEOUT(manager->isSttModelLoaded(), true, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(manager->isNluModelLoaded(), true, 1000);
+    QVERIFY(sttLoadedSpy.count() >= 1);
+    QVERIFY(nluLoadedSpy.count() >= 1);
+
+    QVERIFY(sttStartSeq.load() > 0);
+    QVERIFY(sttEndSeq.load() > sttStartSeq.load());
+    QVERIFY(nluStartSeq.load() > sttEndSeq.load());
+
+    QVERIFY(mockStt->_lastInitThread.load() != nullptr);
+    QVERIFY(mockNlu->_lastInitThread.load() != nullptr);
+    QVERIFY(mockStt->_lastInitThread.load() != QThread::currentThread());
+    QVERIFY(mockNlu->_lastInitThread.load() != QThread::currentThread());
+    QVERIFY(mockStt->_lastInitThread.load() != mockNlu->_lastInitThread.load());
 }
 
 UT_REGISTER_TEST(VoiceCommandManagerTest, TestLabel::Unit, TestLabel::Utilities)

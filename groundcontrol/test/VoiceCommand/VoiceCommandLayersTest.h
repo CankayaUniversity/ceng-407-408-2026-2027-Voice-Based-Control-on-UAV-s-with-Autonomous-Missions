@@ -10,4 +10,6 @@ private slots:
     void _testPttShortcutHandler();
     void _testConfirmationQueue();
     void _testVoiceCommandExecutor();
+    void _testSttServiceWorkerIsolation();
+    void _testNluServiceWorkerIsolation();
 };

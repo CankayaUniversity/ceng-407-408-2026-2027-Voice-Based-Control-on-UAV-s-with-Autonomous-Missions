@@ -46,4 +46,7 @@ private slots:
     void _testAsyncIntentParsingRunsOnWorkerThread();
     void _testNluPreWarmAndIdleUnloadLifecycle();
     void _testStaleParseIgnoredAfterResetSession();
+
+    // Issue #185
+    void _testSequentialPreWarmOrdersSttBeforeNlu();
 };

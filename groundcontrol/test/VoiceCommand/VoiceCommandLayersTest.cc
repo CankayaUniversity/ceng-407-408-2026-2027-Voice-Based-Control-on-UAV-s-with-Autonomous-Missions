@@ -1,13 +1,105 @@
 #include "VoiceCommandLayersTest.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QThread>
 #include <QtGui/QKeyEvent>
 #include <QtTest/QSignalSpy>
+#include <atomic>
 
 #include "ConfirmationQueue.h"
 #include "Execution/VoiceCommandExecutor.h"
+#include "NLU/NluService.h"
 #include "PttShortcutHandler.h"
+#include "STT/SttModelManager.h"
+#include "STT/SttService.h"
 #include "VoiceCommandQueueRunner.h"
+
+namespace {
+
+class IsolatedSttEngine : public SpeechToTextInterface
+{
+public:
+    bool initialize(const SttConfig& config) override
+    {
+        _config = config;
+        _loaded = true;
+        return true;
+    }
+
+    void unload() override
+    {
+        _loaded = false;
+        ++_unloadCount;
+    }
+
+    bool isLoaded() const override { return _loaded; }
+
+    SttConfig config() const override { return _config; }
+
+    SttResult transcribe(const QByteArray&) override
+    {
+        _transcribeThread = QThread::currentThread();
+        return {true, QStringLiteral("arm"), 0.95f, 5, QString()};
+    }
+
+    QString backendName() const override { return QStringLiteral("isolated-stt"); }
+
+    SttEngineType engineType() const override { return SttEngineType::Custom; }
+
+    std::atomic<bool> _loaded{true};
+    std::atomic<int> _unloadCount{0};
+    std::atomic<QThread*> _transcribeThread{nullptr};
+    SttConfig _config;
+};
+
+class IsolatedIntentParser : public IntentParserInterface
+{
+public:
+    bool initialize(const NluConfig& config) override
+    {
+        _config = config;
+        _loaded = true;
+        return true;
+    }
+
+    void unload() override
+    {
+        _loaded = false;
+        ++_unloadCount;
+    }
+
+    bool isLoaded() const override { return _loaded; }
+
+    NluConfig config() const override { return _config; }
+
+    IntentParseResult parse(const QString& transcript, const VehicleStateSnapshot&) override
+    {
+        _parseThread = QThread::currentThread();
+        if (_delayMs > 0) {
+            QThread::msleep(static_cast<unsigned long>(_delayMs));
+        }
+        return {
+            true,
+            transcript,
+            {MissionIntent{VoiceCommandAction::Arm, {}, -1, QStringLiteral("Arm")}},
+            QString(),
+            0.9f,
+            3,
+        };
+    }
+
+    QString backendName() const override { return QStringLiteral("isolated-nlu"); }
+
+    NluEngineType engineType() const override { return NluEngineType::Custom; }
+
+    std::atomic<bool> _loaded{true};
+    std::atomic<int> _unloadCount{0};
+    std::atomic<QThread*> _parseThread{nullptr};
+    int _delayMs = 0;
+    NluConfig _config;
+};
+
+}  // namespace
 
 void VoiceCommandLayersTest::_testPttShortcutHandler()
 {
@@ -154,6 +246,62 @@ void VoiceCommandLayersTest::_testVoiceCommandExecutor()
     QCOMPARE(executor.stepsVariant().at(0).toMap().value(QStringLiteral("failureReason")).toString(),
              QStringLiteral("Land failed"));
     QVERIFY(canClearSpy.count() >= 4);
+}
+
+void VoiceCommandLayersTest::_testSttServiceWorkerIsolation()
+{
+    SttModelManager modelManager;
+    SttService service(&modelManager, []() { return false; });
+
+    auto* engine = new IsolatedSttEngine();
+    service.setEngine(engine, true);
+    service.setIdleUnloadTimeout(50);
+    service.setKeepModelInMemory(false);
+
+    QSignalSpy transcribedSpy(&service, &SttService::transcriptionFinished);
+    QSignalSpy loadedSpy(&service, &SttService::modelLoadedChanged);
+
+    service.transcribe(QByteArray(16000, '\0'));
+    QVERIFY(transcribedSpy.wait(1000));
+    QCOMPARE(transcribedSpy.first().first().value<SttResult>().text, QStringLiteral("arm"));
+    QCOMPARE(engine->_transcribeThread.load(), service.workerThread());
+    QVERIFY(engine->_transcribeThread.load() != QThread::currentThread());
+
+    QVERIFY(loadedSpy.wait(1000));
+    QCOMPARE(service.isModelLoaded(), false);
+    QCOMPARE(engine->_unloadCount.load(), 1);
+}
+
+void VoiceCommandLayersTest::_testNluServiceWorkerIsolation()
+{
+    NluService service([]() { return false; }, []() { return 0; });
+
+    auto* parser = new IsolatedIntentParser();
+    service.setIntentParser(parser, true);
+    service.setIdleUnloadTimeout(50);
+    service.setKeepModelInMemory(false);
+
+    QSignalSpy parsedSpy(&service, &NluService::parsingFinished);
+    QSignalSpy loadedSpy(&service, &NluService::modelLoadedChanged);
+
+    service.parse(QStringLiteral("arm"), VehicleStateSnapshot{});
+    QVERIFY(parsedSpy.wait(1000));
+    QCOMPARE(parsedSpy.first().first().value<IntentParseResult>().success, true);
+    QCOMPARE(parser->_parseThread.load(), service.workerThread());
+    QVERIFY(parser->_parseThread.load() != QThread::currentThread());
+
+    // Cancelled parse does not emit parsingFinished
+    parsedSpy.clear();
+    parser->_delayMs = 50;
+    service.parse(QStringLiteral("arm"), VehicleStateSnapshot{});
+    service.cancelInFlightParse();
+    QTest::qWait(100);
+    QCOMPARE(parsedSpy.count(), 0);
+
+    // Idle unload releases NLU parser on worker thread
+    QTRY_COMPARE_WITH_TIMEOUT(service.isModelLoaded(), false, 1000);
+    QCOMPARE(parser->_unloadCount.load(), 1);
+    QVERIFY(loadedSpy.count() >= 1);
 }
 
 UT_REGISTER_TEST(VoiceCommandLayersTest, TestLabel::Unit, TestLabel::Utilities)

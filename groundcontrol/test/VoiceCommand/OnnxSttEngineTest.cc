@@ -11,7 +11,7 @@
 #include "STT/OnnxSttEngine.h"
 #include "STT/SttEngineFactory.h"
 #include "STT/SttModelResolver.h"
-#include "VoiceCommandWorker.h"
+#include "STT/SttWorker.h"
 
 namespace {
 
@@ -347,9 +347,9 @@ void OnnxSttEngineTest::_testWorkerSwitchingBetweenWhisperAndOnnx()
     QVERIFY(writeDummyFile(fakeOnnx + QStringLiteral("/tokens.txt"), QByteArrayLiteral("a 0\n")));
     QVERIFY(writeDummyFile(fakeOnnx + QStringLiteral("/model.int8.onnx"), QByteArrayLiteral("NOT_ONNX")));
 
-    VoiceCommandWorker worker;
-    QSignalSpy initSpy(&worker, &VoiceCommandWorker::modelInitialized);
-    QSignalSpy unloadSpy(&worker, &VoiceCommandWorker::modelUnloaded);
+    SttWorker worker;
+    QSignalSpy initSpy(&worker, &SttWorker::modelInitialized);
+    QSignalSpy unloadSpy(&worker, &SttWorker::modelUnloaded);
 
     SttConfig whisperCfg;
     whisperCfg.modelPath = fakeWhisper;
@@ -357,7 +357,7 @@ void OnnxSttEngineTest::_testWorkerSwitchingBetweenWhisperAndOnnx()
     QCOMPARE(initSpy.count(), 1);
     QCOMPARE(initSpy.at(0).at(0).toBool(), false);
 
-    // Switching to an ONNX bundle must swap the owned engine inside VoiceCommandWorker
+    // Switching to an ONNX bundle must swap the owned engine inside SttWorker
     SttConfig onnxCfg;
     onnxCfg.modelPath = fakeOnnx;
     worker.initializeModel(onnxCfg);
