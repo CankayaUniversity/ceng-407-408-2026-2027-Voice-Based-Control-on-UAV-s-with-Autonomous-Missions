@@ -10,6 +10,7 @@
 #include "AudioDeviceManager.h"
 #include "Fact.h"
 #include "MultiVehicleManager.h"
+#include "NLU/NluModelResolver.h"
 #include "QGCLoggingCategory.h"
 #include "STT/SttEngineFactory.h"
 #include "Vehicle.h"
@@ -27,10 +28,13 @@ VoiceCommandManager::VoiceCommandManager(AudioCapture* capture, AudioDeviceManag
       _deviceManager(deviceManager ? deviceManager : AudioDeviceManager::instance()),
       _modelManager(modelManager ? modelManager : SttModelManager::instance()),
       _idleUnloadTimer(new QTimer(this)),
+      _nluIdleUnloadTimer(new QTimer(this)),
       _queueRunner(new VoiceCommandQueueRunner(this))
 {
     qRegisterMetaType<SttConfig>("SttConfig");
     qRegisterMetaType<SttResult>("SttResult");
+    qRegisterMetaType<NluConfig>("NluConfig");
+    qRegisterMetaType<VehicleStateSnapshot>("VehicleStateSnapshot");
     qRegisterMetaType<IntentParseResult>("IntentParseResult");
     qRegisterMetaType<VoiceCommandManager::SessionState>("VoiceCommandManager::SessionState");
 
@@ -42,16 +46,28 @@ VoiceCommandManager::VoiceCommandManager(AudioCapture* capture, AudioDeviceManag
     (void) connect(this, &VoiceCommandManager::_requestInitializeModel, _worker, &VoiceCommandWorker::initializeModel);
     (void) connect(this, &VoiceCommandManager::_requestUnloadModel, _worker, &VoiceCommandWorker::unloadModel);
     (void) connect(this, &VoiceCommandManager::_requestTranscribeAudio, _worker, &VoiceCommandWorker::transcribeAudio);
+    (void) connect(this, &VoiceCommandManager::_requestInitializeNluModel, _worker,
+                   &VoiceCommandWorker::initializeNluModel);
+    (void) connect(this, &VoiceCommandManager::_requestUnloadNluModel, _worker, &VoiceCommandWorker::unloadNluModel);
+    (void) connect(this, &VoiceCommandManager::_requestParseIntent, _worker, &VoiceCommandWorker::parseIntent);
     (void) connect(_worker, &VoiceCommandWorker::modelInitialized, this, &VoiceCommandManager::_onModelInitialized);
     (void) connect(_worker, &VoiceCommandWorker::modelUnloaded, this, &VoiceCommandManager::_onModelUnloaded);
     (void) connect(_worker, &VoiceCommandWorker::transcriptionFinished, this,
                    &VoiceCommandManager::_onTranscriptionFinished);
+    (void) connect(_worker, &VoiceCommandWorker::nluModelInitialized, this,
+                   &VoiceCommandManager::_onNluModelInitialized);
+    (void) connect(_worker, &VoiceCommandWorker::nluModelUnloaded, this, &VoiceCommandManager::_onNluModelUnloaded);
+    (void) connect(_worker, &VoiceCommandWorker::intentParsingFinished, this,
+                   &VoiceCommandManager::_onIntentParsingFinished);
 
     _workerThread.setObjectName(QStringLiteral("VoiceCommandWorkerThread"));
     _workerThread.start();
 
     _idleUnloadTimer->setSingleShot(true);
     (void) connect(_idleUnloadTimer, &QTimer::timeout, this, &VoiceCommandManager::_onIdleTimeout);
+
+    _nluIdleUnloadTimer->setSingleShot(true);
+    (void) connect(_nluIdleUnloadTimer, &QTimer::timeout, this, &VoiceCommandManager::_onNluIdleTimeout);
 
     (void) connect(this, &VoiceCommandManager::commandApproved, this, [this](const QList<MissionIntent>& intents) {
         MultiVehicleManager* manager = MultiVehicleManager::instance();
@@ -160,6 +176,9 @@ VoiceCommandManager::~VoiceCommandManager()
     if (_idleUnloadTimer) {
         _idleUnloadTimer->stop();
     }
+    if (_nluIdleUnloadTimer) {
+        _nluIdleUnloadTimer->stop();
+    }
 
     if (_isEventFilterInstalled && qApp) {
         qApp->removeEventFilter(this);
@@ -244,6 +263,12 @@ SttConfig VoiceCommandManager::_currentResolvedConfig() const
     return _modelManager->currentResolvedConfig(langIdx, useGpu);
 }
 
+NluConfig VoiceCommandManager::_currentResolvedNluConfig() const
+{
+    const int langIdx = _sttLanguageFact ? _sttLanguageFact->rawValue().toInt() : 0;
+    return NluModelResolver::resolveConfig(langIdx, QString(), false);
+}
+
 VehicleStateSnapshot VoiceCommandManager::_vehicleStateSnapshot() const
 {
     VehicleStateSnapshot snapshot;
@@ -314,6 +339,8 @@ void VoiceCommandManager::_setSessionState(SessionState newState)
 void VoiceCommandManager::resetSession()
 {
     ++_approvalGeneration;
+    ++_parseGeneration;
+    _inFlightParseGeneration = 0;
     _queueRunner->cancel();
 
     bool updated = false;
@@ -561,6 +588,11 @@ bool VoiceCommandManager::isSttModelLoaded() const
     return _isModelLoaded;
 }
 
+bool VoiceCommandManager::isNluModelLoaded() const
+{
+    return _isNluModelLoaded;
+}
+
 void VoiceCommandManager::setSttEngine(SpeechToTextInterface* engine, bool takeOwnership)
 {
     if (_worker) {
@@ -582,9 +614,28 @@ SpeechToTextInterface* VoiceCommandManager::sttEngine() const
     return _worker ? _worker->engine() : nullptr;
 }
 
-void VoiceCommandManager::setIntentParser(IntentParserInterface* parser)
+void VoiceCommandManager::setIntentParser(IntentParserInterface* parser, bool takeOwnership)
 {
-    _injectedIntentParser = parser;
+    if (_worker) {
+        if (_workerThread.isRunning()) {
+            QMetaObject::invokeMethod(
+                _worker, [worker = _worker, parser, takeOwnership]() { worker->setIntentParser(parser, takeOwnership); },
+                Qt::BlockingQueuedConnection);
+        } else {
+            _worker->setIntentParser(parser, takeOwnership);
+        }
+    }
+
+    const bool loaded = (parser && parser->isLoaded());
+    if (_isNluModelLoaded != loaded) {
+        _isNluModelLoaded = loaded;
+        emit nluModelLoadedChanged(_isNluModelLoaded);
+    }
+}
+
+IntentParserInterface* VoiceCommandManager::intentParser() const
+{
+    return _worker ? _worker->intentParser() : nullptr;
 }
 
 void VoiceCommandManager::setIdleUnloadTimeout(int timeoutMs)
@@ -602,6 +653,23 @@ void VoiceCommandManager::setKeepModelInMemory(bool keepInMemory)
     } else if (_isModelLoaded && _sessionState != SessionState::Listening &&
                _sessionState != SessionState::Processing && _idleUnloadTimeoutMs > 0) {
         _idleUnloadTimer->start(_idleUnloadTimeoutMs);
+    }
+}
+
+void VoiceCommandManager::setNluIdleUnloadTimeout(int timeoutMs)
+{
+    _nluIdleUnloadTimeoutMs = timeoutMs;
+}
+
+void VoiceCommandManager::setKeepNluModelInMemory(bool keepInMemory)
+{
+    _keepNluModelInMemory = keepInMemory;
+
+    if (_keepNluModelInMemory && _nluIdleUnloadTimer) {
+        _nluIdleUnloadTimer->stop();
+    } else if (_isNluModelLoaded && _sessionState != SessionState::Listening &&
+               _sessionState != SessionState::Processing && _nluIdleUnloadTimeoutMs > 0) {
+        _nluIdleUnloadTimer->start(_nluIdleUnloadTimeoutMs);
     }
 }
 
@@ -645,9 +713,11 @@ bool VoiceCommandManager::startRecording()
     const bool started = _audioCapture->startRecording();
     if (started) {
         _idleUnloadTimer->stop();
+        _nluIdleUnloadTimer->stop();
         _setSessionState(SessionState::Listening);
 
         _prewarmModel();
+        _prewarmNluModel();
     }
     return started;
 }
@@ -672,6 +742,25 @@ void VoiceCommandManager::_prewarmModel()
     }
 }
 
+void VoiceCommandManager::_prewarmNluModel()
+{
+    if (!_isNluModelLoaded) {
+        const NluConfig config = _currentResolvedNluConfig();
+        qCDebug(VoiceCommandManagerLog)
+            << "Pre-warming NLU model:"
+            << (config.modelPath.isEmpty() ? QStringLiteral("deterministic") : config.modelPath);
+
+        emit _requestInitializeNluModel(config);
+    }
+}
+
+void VoiceCommandManager::_scheduleNluIdleUnload()
+{
+    if (_isNluModelLoaded && !_keepNluModelInMemory && _nluIdleUnloadTimeoutMs > 0) {
+        _nluIdleUnloadTimer->start(_nluIdleUnloadTimeoutMs);
+    }
+}
+
 bool VoiceCommandManager::startRecognitionTest()
 {
     if (!_audioCapture || !isMicrophoneActive() || !isSttModelAvailable() || isRecording() ||
@@ -693,6 +782,7 @@ bool VoiceCommandManager::startRecognitionTest()
     emit recognitionTestActiveChanged(true);
 
     _idleUnloadTimer->stop();
+    _nluIdleUnloadTimer->stop();
 
     _setSessionState(SessionState::Listening);
     _prewarmModel();
@@ -822,6 +912,7 @@ void VoiceCommandManager::_onRecordingFinished(const QByteArray& recordedPcmData
         if (_isModelLoaded && !_keepModelInMemory && _idleUnloadTimeoutMs > 0) {
             _idleUnloadTimer->start(_idleUnloadTimeoutMs);
         }
+        _scheduleNluIdleUnload();
 
         return;
     }
@@ -927,8 +1018,46 @@ void VoiceCommandManager::_onTranscriptionFinished(const SttResult& result)
 
     emit voiceCommandTranscribed(transcript, result.confidence);
 
-    const IntentParseResult parsed = (_injectedIntentParser ? _injectedIntentParser : &_defaultIntentParser)
-                                         ->parse(transcript, _vehicleStateSnapshot());
+    _inFlightParseGeneration = ++_parseGeneration;
+    emit _requestParseIntent(transcript, _vehicleStateSnapshot());
+}
+
+void VoiceCommandManager::_onNluModelInitialized(bool success)
+{
+    if (_isNluModelLoaded != success) {
+        _isNluModelLoaded = success;
+        emit nluModelLoadedChanged(_isNluModelLoaded);
+    }
+    if (success && _sessionState == SessionState::Idle) {
+        _scheduleNluIdleUnload();
+    }
+
+    qCDebug(VoiceCommandManagerLog) << "NLU model initialized in worker thread, loaded:" << _isNluModelLoaded;
+}
+
+void VoiceCommandManager::_onNluModelUnloaded()
+{
+    if (_isNluModelLoaded) {
+        _isNluModelLoaded = false;
+        emit nluModelLoadedChanged(false);
+    }
+
+    qCDebug(VoiceCommandManagerLog) << "NLU model unloaded in worker thread";
+}
+
+void VoiceCommandManager::_onIntentParsingFinished(const IntentParseResult& parsed)
+{
+    qCDebug(VoiceCommandManagerLog) << "NLU intent parsing finished. Success:" << parsed.success
+                                    << "Time:" << parsed.inferenceTimeMs << "ms";
+
+    if (!_keepNluModelInMemory && _nluIdleUnloadTimeoutMs > 0) {
+        _nluIdleUnloadTimer->start(_nluIdleUnloadTimeoutMs);
+    }
+
+    if (_inFlightParseGeneration == 0 || _inFlightParseGeneration != _parseGeneration) {
+        return;
+    }
+    _inFlightParseGeneration = 0;
 
     if (!parsed.success || parsed.intents.isEmpty()) {
         qCWarning(VoiceCommandManagerLog) << "Voice intent mapping failed:" << parsed.errorMessage;
@@ -948,6 +1077,17 @@ void VoiceCommandManager::_onTranscriptionFinished(const SttResult& result)
 
     emit pendingIntentsChanged();
     emit commandConfirmationRequested(parsed);
+}
+
+void VoiceCommandManager::_onNluIdleTimeout()
+{
+    if (_sessionState != SessionState::Listening && _sessionState != SessionState::Processing && !_keepNluModelInMemory) {
+        qCDebug(VoiceCommandManagerLog) << "NLU idle unload timeout reached; releasing NLU model from memory";
+
+        emit _requestUnloadNluModel();
+    } else if (!_keepNluModelInMemory && _nluIdleUnloadTimeoutMs > 0) {
+        _nluIdleUnloadTimer->start(_nluIdleUnloadTimeoutMs);
+    }
 }
 
 void VoiceCommandManager::_onIdleTimeout()

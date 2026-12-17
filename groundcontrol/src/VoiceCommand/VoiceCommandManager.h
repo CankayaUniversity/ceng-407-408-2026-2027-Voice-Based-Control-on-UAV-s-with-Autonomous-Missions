@@ -66,6 +66,7 @@ public:
     Q_PROPERTY(bool isSttModelAvailable READ isSttModelAvailable NOTIFY sttModelAvailableChanged)
     Q_PROPERTY(bool isReady READ isReady NOTIFY readyChanged)
     Q_PROPERTY(bool isSttModelLoaded READ isSttModelLoaded NOTIFY modelLoadedChanged)
+    Q_PROPERTY(bool isNluModelLoaded READ isNluModelLoaded NOTIFY nluModelLoadedChanged)
     Q_PROPERTY(bool isRecognitionTestActive READ isRecognitionTestActive NOTIFY recognitionTestActiveChanged)
     Q_PROPERTY(QString recognitionTestTranscript READ recognitionTestTranscript NOTIFY recognitionTestResultChanged)
     Q_PROPERTY(QString recognitionTestError READ recognitionTestError NOTIFY recognitionTestResultChanged)
@@ -114,12 +115,16 @@ public:
     /// True if STT model is currently loaded in memory.
     bool isSttModelLoaded() const;
 
+    /// True if NLU model is currently loaded in memory.
+    bool isNluModelLoaded() const;
+
     /// Dependency injection seam for STT engine testing with mock backends.
     void setSttEngine(SpeechToTextInterface* engine, bool takeOwnership = false);
     SpeechToTextInterface* sttEngine() const;
 
-    /// Inject a non-owning parser for tests; caller keeps it alive until reset to nullptr.
-    void setIntentParser(IntentParserInterface* parser);
+    /// Dependency injection seam for NLU parser testing (ownership optional, default non-owning).
+    void setIntentParser(IntentParserInterface* parser, bool takeOwnership = false);
+    IntentParserInterface* intentParser() const;
 
     /// Configurable idle timeout for unloading STT models from memory (ms).
     void setIdleUnloadTimeout(int timeoutMs);
@@ -129,6 +134,15 @@ public:
     void setKeepModelInMemory(bool keepInMemory);
 
     bool keepModelInMemory() const { return _keepModelInMemory; }
+
+    /// Configurable idle timeout for unloading NLU models from memory (ms).
+    void setNluIdleUnloadTimeout(int timeoutMs);
+
+    int nluIdleUnloadTimeout() const { return _nluIdleUnloadTimeoutMs; }
+
+    void setKeepNluModelInMemory(bool keepInMemory);
+
+    bool keepNluModelInMemory() const { return _keepNluModelInMemory; }
 
     /// Starts audio recording for a voice command.
     Q_INVOKABLE bool startRecording();
@@ -200,6 +214,7 @@ signals:
     void sttModelAvailableChanged(bool available);
     void readyChanged(bool ready);
     void modelLoadedChanged(bool loaded);
+    void nluModelLoadedChanged(bool loaded);
     void recognitionTestActiveChanged(bool active);
     void recognitionTestResultChanged();
     void pendingIntentsChanged();
@@ -234,6 +249,9 @@ signals:
     void _requestInitializeModel(const SttConfig& config);
     void _requestUnloadModel();
     void _requestTranscribeAudio(const QByteArray& pcmData, const SttConfig& config);
+    void _requestInitializeNluModel(const NluConfig& config);
+    void _requestUnloadNluModel();
+    void _requestParseIntent(const QString& transcript, const VehicleStateSnapshot& state);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -251,14 +269,21 @@ private slots:
     void _onModelUnloaded();
     void _onTranscriptionFinished(const SttResult& result);
     void _onIdleTimeout();
+    void _onNluModelInitialized(bool success);
+    void _onNluModelUnloaded();
+    void _onIntentParsingFinished(const IntentParseResult& result);
+    void _onNluIdleTimeout();
 
 private:
     void _setSessionState(SessionState newState);
     bool _matchesPttKey(int key, const QString& text) const;
     static bool _isTextInputFocused();
     SttConfig _currentResolvedConfig() const;
+    NluConfig _currentResolvedNluConfig() const;
     VehicleStateSnapshot _vehicleStateSnapshot() const;
     void _prewarmModel();
+    void _prewarmNluModel();
+    void _scheduleNluIdleUnload();
     void _finishRecognitionTest(const QString& transcript, const QString& error);
     void _clearPendingConfirmation();
 
@@ -274,13 +299,18 @@ private:
     QThread _workerThread;
     VoiceCommandWorker* _worker = nullptr;
     DeterministicMatcher _defaultIntentParser;
-    IntentParserInterface* _injectedIntentParser = nullptr;
     QTimer* _idleUnloadTimer = nullptr;
+    QTimer* _nluIdleUnloadTimer = nullptr;
     VoiceCommandQueueRunner* _queueRunner = nullptr;
     quint64 _approvalGeneration = 0;
+    quint64 _parseGeneration = 0;
+    quint64 _inFlightParseGeneration = 0;
     int _idleUnloadTimeoutMs = 300000;
     bool _keepModelInMemory = false;
     bool _isModelLoaded = false;
+    int _nluIdleUnloadTimeoutMs = 300000;
+    bool _keepNluModelInMemory = false;
+    bool _isNluModelLoaded = false;
 
     QString _pushToTalkKey = QStringLiteral("P");
     bool _isKeyPressed = false;
