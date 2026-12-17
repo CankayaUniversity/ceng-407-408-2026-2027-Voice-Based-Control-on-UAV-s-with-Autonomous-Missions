@@ -21,25 +21,61 @@ void NluWorker::setIntentParser(IntentParserInterface* parser, bool takeOwnershi
     _ownsIntentParser = takeOwnership;
 }
 
+bool NluWorker::_isInjectedOrCustomParser() const
+{
+    return _intentParser && (!_ownsIntentParser || _intentParser->engineType() == NluEngineType::Custom);
+}
+
 void NluWorker::_ensureIntentParserForConfig(const NluConfig& config)
 {
+    if (_isInjectedOrCustomParser()) {
+        return;
+    }
+
     const NluEngineType expectedType = IntentParserFactory::inferEngineTypeFromPath(config.modelPath);
-    if (!_intentParser || (_ownsIntentParser && _intentParser->engineType() != NluEngineType::Custom &&
-                           _intentParser->engineType() != expectedType)) {
+    if (!_intentParser || _intentParser->engineType() != expectedType) {
         setIntentParser(IntentParserFactory::create(expectedType).release(), true);
     }
 }
 
+void NluWorker::updateConfig(const NluConfig& config)
+{
+    _currentConfig = config;
+}
+
 void NluWorker::initializeModel(const NluConfig& config)
 {
-    _ensureIntentParserForConfig(config);
     _currentConfig = config;
-    if (!_intentParser) {
-        emit modelInitialized(false);
+
+    if (_isInjectedOrCustomParser()) {
+        const bool ok = _intentParser->initialize(config);
+        emit activeBackendChanged(_intentParser->backendName(), QString());
+        emit modelInitialized(ok);
         return;
     }
-    const bool ok = _intentParser->initialize(config);
-    emit modelInitialized(ok);
+
+    const NluEngineType expectedType = IntentParserFactory::inferEngineTypeFromPath(config.modelPath);
+    _ensureIntentParserForConfig(config);
+
+    if (_intentParser && _intentParser->initialize(config)) {
+        emit activeBackendChanged(_intentParser->backendName(), QString());
+        emit modelInitialized(true);
+        return;
+    }
+
+    if (expectedType != NluEngineType::Deterministic) {
+        setIntentParser(IntentParserFactory::create(NluEngineType::Deterministic).release(), true);
+        if (_intentParser && _intentParser->initialize(config)) {
+            emit activeBackendChanged(
+                _intentParser->backendName(),
+                QStringLiteral("Selected NLU model backend is unavailable; using built-in DeterministicMatcher fallback."));
+            emit modelInitialized(true);
+            return;
+        }
+    }
+
+    emit activeBackendChanged(QStringLiteral("none"), QStringLiteral("Failed to initialize NLU parser."));
+    emit modelInitialized(false);
 }
 
 void NluWorker::unloadModel()
@@ -75,6 +111,12 @@ void NluWorker::parseIntent(const QString& transcript, const VehicleStateSnapsho
         }
         emit modelInitialized(true);
     }
-    const IntentParseResult res = _intentParser->parse(transcript, state);
+
+    IntentParseResult res = _intentParser->parse(transcript, state);
+    if (res.success && res.confidence < _currentConfig.confidenceThreshold) {
+        res.success = false;
+        res.intents.clear();
+        res.errorMessage = QStringLiteral("Parsed intent confidence below threshold");
+    }
     emit intentParsingFinished(res);
 }

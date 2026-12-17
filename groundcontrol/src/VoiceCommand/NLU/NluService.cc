@@ -2,15 +2,17 @@
 
 #include <QtCore/QMetaObject>
 
-#include "NLU/NluModelResolver.h"
+#include "Fact.h"
+#include "NLU/NluModelManager.h"
 #include "NLU/NluWorker.h"
 #include "QGCLoggingCategory.h"
 
 QGC_LOGGING_CATEGORY(NluServiceLog, "VoiceCommand.NluService")
 
-NluService::NluService(std::function<bool()> isSessionBusy, std::function<int()> languageIndexProvider,
-                       QObject* parent)
+NluService::NluService(NluModelManager* modelManager, std::function<bool()> isSessionBusy,
+                       std::function<int()> languageIndexProvider, QObject* parent)
     : QObject(parent),
+      _modelManager(modelManager ? modelManager : NluModelManager::instance()),
       _isSessionBusy(std::move(isSessionBusy)),
       _languageIndexProvider(std::move(languageIndexProvider)),
       _idleUnloadTimer(new QTimer(this))
@@ -23,15 +25,21 @@ NluService::NluService(std::function<bool()> isSessionBusy, std::function<int()>
     _worker->moveToThread(&_workerThread);
     (void) connect(&_workerThread, &QThread::finished, _worker, &QObject::deleteLater);
 
+    (void) connect(this, &NluService::_requestUpdateConfig, _worker, &NluWorker::updateConfig);
     (void) connect(this, &NluService::_requestInitializeModel, _worker, &NluWorker::initializeModel);
     (void) connect(this, &NluService::_requestUnloadModel, _worker, &NluWorker::unloadModel);
     (void) connect(this, &NluService::_requestParseIntent, _worker, &NluWorker::parseIntent);
     (void) connect(_worker, &NluWorker::modelInitialized, this, &NluService::_onModelInitialized);
     (void) connect(_worker, &NluWorker::modelUnloaded, this, &NluService::_onModelUnloaded);
+    (void) connect(_worker, &NluWorker::activeBackendChanged, this, &NluService::_onActiveBackendChanged);
     (void) connect(_worker, &NluWorker::intentParsingFinished, this, &NluService::_onWorkerIntentParsingFinished);
 
     _workerThread.setObjectName(QStringLiteral("NluWorkerThread"));
     _workerThread.start();
+
+    if (_modelManager) {
+        (void) connect(_modelManager, &NluModelManager::selectedModelChanged, this, &NluService::_onSelectedModelChanged);
+    }
 
     _idleUnloadTimer->setSingleShot(true);
     (void) connect(_idleUnloadTimer, &QTimer::timeout, this, &NluService::_onIdleTimeout);
@@ -44,6 +52,42 @@ NluService::~NluService()
     }
     _workerThread.quit();
     _workerThread.wait();
+}
+
+void NluService::init(Fact* selectedModelFact, Fact* idleUnloadTimeoutFact, Fact* useGpuFact,
+                      Fact* confidenceThresholdFact)
+{
+    if (_idleUnloadTimeoutFact) {
+        disconnect(_idleUnloadTimeoutFact, &Fact::rawValueChanged, this, &NluService::_onSettingsChanged);
+    }
+    if (_useGpuFact) {
+        disconnect(_useGpuFact, &Fact::rawValueChanged, this, &NluService::_onSettingsChanged);
+    }
+    if (_confidenceThresholdFact) {
+        disconnect(_confidenceThresholdFact, &Fact::rawValueChanged, this, &NluService::_onSettingsChanged);
+    }
+
+    _idleUnloadTimeoutFact = idleUnloadTimeoutFact;
+    _useGpuFact = useGpuFact;
+    _confidenceThresholdFact = confidenceThresholdFact;
+
+    if (_idleUnloadTimeoutFact) {
+        _idleUnloadTimeoutMs = _idleUnloadTimeoutFact->rawValue().toInt() * 1000;
+        _keepModelInMemory = (_idleUnloadTimeoutMs == 0);
+        (void) connect(_idleUnloadTimeoutFact, &Fact::rawValueChanged, this, &NluService::_onSettingsChanged);
+    }
+    if (_useGpuFact) {
+        (void) connect(_useGpuFact, &Fact::rawValueChanged, this, &NluService::_onSettingsChanged);
+    }
+    if (_confidenceThresholdFact) {
+        (void) connect(_confidenceThresholdFact, &Fact::rawValueChanged, this, &NluService::_onSettingsChanged);
+    }
+
+    if (_modelManager) {
+        _modelManager->init(selectedModelFact);
+    }
+
+    emit _requestUpdateConfig(currentResolvedConfig());
 }
 
 void NluService::setIntentParser(IntentParserInterface* parser, bool takeOwnership)
@@ -62,6 +106,13 @@ void NluService::setIntentParser(IntentParserInterface* parser, bool takeOwnersh
     if (_isModelLoaded != loaded) {
         _isModelLoaded = loaded;
         emit modelLoadedChanged(_isModelLoaded);
+    }
+
+    const QString nextBackend = parser ? parser->backendName() : QStringLiteral("deterministic");
+    if (_activeBackendName != nextBackend || !_statusWarning.isEmpty()) {
+        _activeBackendName = nextBackend;
+        _statusWarning.clear();
+        emit statusChanged();
     }
 }
 
@@ -88,8 +139,13 @@ void NluService::setKeepModelInMemory(bool keepInMemory)
 
 NluConfig NluService::currentResolvedConfig() const
 {
+    if (!_modelManager) {
+        return NluConfig();
+    }
     const int langIdx = _languageIndexProvider ? _languageIndexProvider() : 0;
-    return NluModelResolver::resolveConfig(langIdx, QString(), false);
+    const bool useGpu = _useGpuFact ? _useGpuFact->rawValue().toBool() : false;
+    const float threshold = _confidenceThresholdFact ? _confidenceThresholdFact->rawValue().toFloat() : 0.5f;
+    return _modelManager->currentResolvedConfig(langIdx, useGpu, threshold);
 }
 
 bool NluService::prewarm()
@@ -131,6 +187,29 @@ void NluService::scheduleIdleUnload()
     }
 }
 
+void NluService::_onSelectedModelChanged()
+{
+    const NluConfig cfg = currentResolvedConfig();
+    qCDebug(NluServiceLog) << "NLU model selection changed, hot-swapping parser:"
+                           << (cfg.modelPath.isEmpty() ? QStringLiteral("deterministic") : cfg.modelPath);
+    emit _requestInitializeModel(cfg);
+}
+
+void NluService::_onSettingsChanged()
+{
+    if (_idleUnloadTimeoutFact) {
+        _idleUnloadTimeoutMs = _idleUnloadTimeoutFact->rawValue().toInt() * 1000;
+        setKeepModelInMemory(_idleUnloadTimeoutMs == 0);
+    }
+
+    const NluConfig cfg = currentResolvedConfig();
+    if (_isModelLoaded) {
+        emit _requestInitializeModel(cfg);
+    } else {
+        emit _requestUpdateConfig(cfg);
+    }
+}
+
 void NluService::_onModelInitialized(bool success)
 {
     if (_isModelLoaded != success) {
@@ -153,6 +232,15 @@ void NluService::_onModelUnloaded()
     }
 
     qCDebug(NluServiceLog) << "NLU model unloaded in worker thread";
+}
+
+void NluService::_onActiveBackendChanged(const QString& backendName, const QString& fallbackWarning)
+{
+    if (_activeBackendName != backendName || _statusWarning != fallbackWarning) {
+        _activeBackendName = backendName;
+        _statusWarning = fallbackWarning;
+        emit statusChanged();
+    }
 }
 
 void NluService::_onWorkerIntentParsingFinished(const IntentParseResult& parsed)

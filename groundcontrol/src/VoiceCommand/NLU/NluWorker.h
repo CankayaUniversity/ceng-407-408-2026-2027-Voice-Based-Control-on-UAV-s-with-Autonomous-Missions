@@ -19,6 +19,7 @@ public:
     IntentParserInterface* intentParser() const { return _intentParser; }
 
 public slots:
+    void updateConfig(const NluConfig& config);
     void initializeModel(const NluConfig& config);
     void unloadModel();
     void parseIntent(const QString& transcript, const VehicleStateSnapshot& state);
@@ -26,10 +27,12 @@ public slots:
 signals:
     void modelInitialized(bool success);
     void modelUnloaded();
+    void activeBackendChanged(const QString& backendName, const QString& fallbackWarning);
     void intentParsingFinished(const IntentParseResult& result);
 
 private:
     void _ensureIntentParserForConfig(const NluConfig& config);
+    bool _isInjectedOrCustomParser() const;
 
     IntentParserInterface* _intentParser = nullptr;
     bool _ownsIntentParser = false;
