@@ -12,8 +12,7 @@ QGC_LOGGING_CATEGORY(PttShortcutHandlerLog, "VoiceCommand.PttShortcutHandler")
 
 PttShortcutHandler::PttShortcutHandler(std::function<bool()> canActivate, QObject* parent)
     : QObject(parent), _canActivate(std::move(canActivate))
-{
-}
+{}
 
 PttShortcutHandler::~PttShortcutHandler()
 {

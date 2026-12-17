@@ -80,12 +80,8 @@ public:
             QThread::msleep(static_cast<unsigned long>(_delayMs));
         }
         return {
-            true,
-            transcript,
-            {MissionIntent{VoiceCommandAction::Arm, {}, -1, QStringLiteral("Arm")}},
-            QString(),
-            0.9f,
-            3,
+            true,      transcript, {MissionIntent{VoiceCommandAction::Arm, {}, -1, QStringLiteral("Arm")}},
+            QString(), 0.9f,       3,
         };
     }
 

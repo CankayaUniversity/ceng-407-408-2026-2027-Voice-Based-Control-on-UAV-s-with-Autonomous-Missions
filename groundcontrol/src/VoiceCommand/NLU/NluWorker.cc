@@ -68,7 +68,8 @@ void NluWorker::initializeModel(const NluConfig& config)
         if (_intentParser && _intentParser->initialize(config)) {
             emit activeBackendChanged(
                 _intentParser->backendName(),
-                QStringLiteral("Selected NLU model backend is unavailable; using built-in DeterministicMatcher fallback."));
+                QStringLiteral(
+                    "Selected NLU model backend is unavailable; using built-in DeterministicMatcher fallback."));
             emit modelInitialized(true);
             return;
         }

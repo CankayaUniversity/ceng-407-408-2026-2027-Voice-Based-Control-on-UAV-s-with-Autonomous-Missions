@@ -11,7 +11,8 @@ VoiceCommandExecutor::VoiceCommandExecutor(QObject* parent)
     : QObject(parent), _queueRunner(new VoiceCommandQueueRunner(this))
 {
     (void) connect(_queueRunner, &VoiceCommandQueueRunner::stepStarted, this, &VoiceCommandExecutor::_onStepStarted);
-    (void) connect(_queueRunner, &VoiceCommandQueueRunner::stepCompleted, this, &VoiceCommandExecutor::_onStepCompleted);
+    (void) connect(_queueRunner, &VoiceCommandQueueRunner::stepCompleted, this,
+                   &VoiceCommandExecutor::_onStepCompleted);
     (void) connect(_queueRunner, &VoiceCommandQueueRunner::sequenceFinished, this,
                    &VoiceCommandExecutor::_onSequenceFinished);
     (void) connect(_queueRunner, &VoiceCommandQueueRunner::sequenceFailed, this,

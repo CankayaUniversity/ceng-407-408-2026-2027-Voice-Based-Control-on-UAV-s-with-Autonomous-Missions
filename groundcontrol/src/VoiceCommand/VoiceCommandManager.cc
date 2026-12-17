@@ -34,7 +34,8 @@ VoiceCommandManager::VoiceCommandManager(AudioCapture* capture, AudioDeviceManag
     _pttHandler = new PttShortcutHandler([this]() { return isVehicleConnected(); }, this);
     _sttService = new SttService(modelManager, isSessionBusy, this);
     _nluService = new NluService(
-        nluModelManager, isSessionBusy, [this]() { return _sttService ? _sttService->languageSettingIndex() : 0; }, this);
+        nluModelManager, isSessionBusy, [this]() { return _sttService ? _sttService->languageSettingIndex() : 0; },
+        this);
 
     (void) connect(_pttHandler, &PttShortcutHandler::pushToTalkKeyChanged, this,
                    &VoiceCommandManager::pushToTalkKeyChanged);

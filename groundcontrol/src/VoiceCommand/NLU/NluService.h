@@ -41,9 +41,11 @@ public:
     IntentParserInterface* intentParser() const;
 
     void setIdleUnloadTimeout(int timeoutMs);
+
     int idleUnloadTimeout() const { return _idleUnloadTimeoutMs; }
 
     void setKeepModelInMemory(bool keepInMemory);
+
     bool keepModelInMemory() const { return _keepModelInMemory; }
 
     NluConfig currentResolvedConfig() const;

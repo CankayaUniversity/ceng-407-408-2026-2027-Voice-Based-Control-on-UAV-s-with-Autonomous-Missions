@@ -93,8 +93,7 @@ void NluModelManager::refreshModels()
 {
     const bool prevAvailable = isModelAvailable();
 
-    _discoveredModels =
-        NluModelResolver::discoverModels(QString(), _searchOverrideDir, _isolateSearchToOverride, true);
+    _discoveredModels = NluModelResolver::discoverModels(QString(), _searchOverrideDir, _isolateSearchToOverride, true);
 
     emit availableModelsChanged();
     _updateSelectedModel(_selectedModelName);

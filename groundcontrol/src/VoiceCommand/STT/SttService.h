@@ -41,9 +41,11 @@ public:
     SpeechToTextInterface* engine() const;
 
     void setIdleUnloadTimeout(int timeoutMs);
+
     int idleUnloadTimeout() const { return _idleUnloadTimeoutMs; }
 
     void setKeepModelInMemory(bool keepInMemory);
+
     bool keepModelInMemory() const { return _keepModelInMemory; }
 
     SttConfig currentResolvedConfig() const;

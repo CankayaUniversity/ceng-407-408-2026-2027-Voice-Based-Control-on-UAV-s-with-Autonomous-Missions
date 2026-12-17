@@ -38,7 +38,8 @@ NluService::NluService(NluModelManager* modelManager, std::function<bool()> isSe
     _workerThread.start();
 
     if (_modelManager) {
-        (void) connect(_modelManager, &NluModelManager::selectedModelChanged, this, &NluService::_onSelectedModelChanged);
+        (void) connect(_modelManager, &NluModelManager::selectedModelChanged, this,
+                       &NluService::_onSelectedModelChanged);
     }
 
     _idleUnloadTimer->setSingleShot(true);
@@ -95,7 +96,8 @@ void NluService::setIntentParser(IntentParserInterface* parser, bool takeOwnersh
     if (_worker) {
         if (_workerThread.isRunning()) {
             QMetaObject::invokeMethod(
-                _worker, [worker = _worker, parser, takeOwnership]() { worker->setIntentParser(parser, takeOwnership); },
+                _worker,
+                [worker = _worker, parser, takeOwnership]() { worker->setIntentParser(parser, takeOwnership); },
                 Qt::BlockingQueuedConnection);
         } else {
             _worker->setIntentParser(parser, takeOwnership);

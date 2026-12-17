@@ -16,6 +16,7 @@ public:
     ~NluWorker() override;
 
     void setIntentParser(IntentParserInterface* parser, bool takeOwnership);
+
     IntentParserInterface* intentParser() const { return _intentParser; }
 
 public slots:

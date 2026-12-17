@@ -115,7 +115,6 @@ NluEngineType IntentParserFactory::inferEngineTypeFromPath(const QString& modelP
 
     if (trimmed.isEmpty() || lowerTrimmed == QStringLiteral("deterministic") ||
         lowerTrimmed == QStringLiteral("deterministicmatcher")) {
-            
         return NluEngineType::Deterministic;
     }
 

@@ -980,12 +980,8 @@ void VoiceCommandManagerTest::_testAsyncIntentParsingRunsOnWorkerThread()
     VoiceCommandManager* manager = VoiceCommandManager::instance();
     auto* mockParser = new MockIntentParser();
     mockParser->_mockResult = {
-        true,
-        QString(),
-        {MissionIntent{VoiceCommandAction::Takeoff, {}, -1, QStringLiteral("Take off")}},
-        QString(),
-        0.92f,
-        4,
+        true,      QString(), {MissionIntent{VoiceCommandAction::Takeoff, {}, -1, QStringLiteral("Take off")}},
+        QString(), 0.92f,     4,
     };
     manager->setIntentParser(mockParser, true);
 
@@ -1008,12 +1004,7 @@ void VoiceCommandManagerTest::_testAsyncIntentParsingRunsOnWorkerThread()
     manager->resetSession();
     MockIntentParser stackParser;
     stackParser._mockResult = {
-        true,
-        QString(),
-        {MissionIntent{VoiceCommandAction::Land, {}, -1, QStringLiteral("Land")}},
-        QString(),
-        0.88f,
-        2,
+        true, QString(), {MissionIntent{VoiceCommandAction::Land, {}, -1, QStringLiteral("Land")}}, QString(), 0.88f, 2,
     };
     manager->setIntentParser(&stackParser, false);
     manager->_onTranscriptionFinished({true, QStringLiteral("custom utterance"), 0.95f, 10, {}});
@@ -1037,12 +1028,7 @@ void VoiceCommandManagerTest::_testNluPreWarmAndIdleUnloadLifecycle()
     auto* mockParser = new MockIntentParser();
     mockParser->_loaded = false;
     mockParser->_mockResult = {
-        true,
-        QString(),
-        {MissionIntent{VoiceCommandAction::Land, {}, -1, QStringLiteral("Land")}},
-        QString(),
-        0.95f,
-        3,
+        true, QString(), {MissionIntent{VoiceCommandAction::Land, {}, -1, QStringLiteral("Land")}}, QString(), 0.95f, 3,
     };
     manager->setIntentParser(mockParser, true);
     QCOMPARE(manager->isNluModelLoaded(), false);
@@ -1085,12 +1071,7 @@ void VoiceCommandManagerTest::_testStaleParseIgnoredAfterResetSession()
     auto* slowParser = new MockIntentParser();
     slowParser->_parseDelayMs = 80;
     slowParser->_mockResult = {
-        true,
-        QString(),
-        {MissionIntent{VoiceCommandAction::Arm, {}, -1, QStringLiteral("Arm")}},
-        QString(),
-        0.95f,
-        80,
+        true, QString(), {MissionIntent{VoiceCommandAction::Arm, {}, -1, QStringLiteral("Arm")}}, QString(), 0.95f, 80,
     };
     manager->setIntentParser(slowParser, true);
 
@@ -1229,12 +1210,7 @@ void VoiceCommandManagerTest::_testNluConfidenceThresholdRejection()
 
     auto* lowConfidenceParser = new MockIntentParser();
     lowConfidenceParser->_mockResult = {
-        true,
-        QString(),
-        {MissionIntent{VoiceCommandAction::Arm, {}, -1, QStringLiteral("Arm")}},
-        QString(),
-        0.4f,
-        5,
+        true, QString(), {MissionIntent{VoiceCommandAction::Arm, {}, -1, QStringLiteral("Arm")}}, QString(), 0.4f, 5,
     };
     manager->setIntentParser(lowConfidenceParser, true);
 
