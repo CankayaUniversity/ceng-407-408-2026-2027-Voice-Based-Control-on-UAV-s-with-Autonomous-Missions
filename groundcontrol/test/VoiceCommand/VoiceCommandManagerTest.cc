@@ -13,6 +13,7 @@
 #include "AudioCapture.h"
 #include "AudioDeviceManager.h"
 #include "NLU/IntentParserInterface.h"
+#include "PttShortcutHandler.h"
 #include "STT/SpeechToTextInterface.h"
 #include "VoiceCommandManager.h"
 #include "VoiceCommandQueueRunner.h"
@@ -244,14 +245,14 @@ void VoiceCommandManagerTest::_testKeyEventFilter()
     const bool handledPress = manager->eventFilter(nullptr, &pressEvent);
 
     QVERIFY(handledPress);
-    QVERIFY(manager->_isKeyPressed);
+    QVERIFY(manager->_pttHandler->isKeyPressed());
 
     // Create a key release event for 'P'
     QKeyEvent releaseEvent(QEvent::KeyRelease, Qt::Key_P, Qt::NoModifier, QStringLiteral("p"));
     const bool handledRelease = manager->eventFilter(nullptr, &releaseEvent);
 
     QVERIFY(handledRelease);
-    QCOMPARE(manager->_isKeyPressed, false);
+    QCOMPARE(manager->_pttHandler->isKeyPressed(), false);
 }
 
 void VoiceCommandManagerTest::_testAutoRepeatIgnored()
