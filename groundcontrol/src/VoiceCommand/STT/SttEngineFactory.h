@@ -12,6 +12,9 @@ class SttEngineFactory
 public:
     SttEngineFactory() = delete;
 
+    /// Returns true if the specified directory contains a CTranslate2 model.
+    static bool isCTranslate2ModelDirectory(const QString& directoryPath);
+
     /// Infers the required STT engine family from a model file path or directory.
     static SttEngineType inferEngineTypeFromPath(const QString& modelPath);
 

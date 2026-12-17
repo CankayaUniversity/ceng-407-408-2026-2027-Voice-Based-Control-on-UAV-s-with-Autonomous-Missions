@@ -303,6 +303,33 @@ void SttEngineTest::_testInspectModelFileOrDirBoundary()
     const QString emptyDir = dir.filePath(QStringLiteral("random_dir"));
     QVERIFY(QDir().mkpath(emptyDir));
     QVERIFY(!SttModelResolver::inspectModelFileOrDir(emptyDir, desc));
+
+    // CTranslate2 model directory validation
+    const QString ct2Path = dir.filePath(QStringLiteral("faster-whisper-small"));
+
+    QVERIFY(QDir().mkpath(ct2Path));
+
+    const QDir ct2ModelDir(ct2Path);
+    // Empty directory must rejected
+    QVERIFY(!SttEngineFactory::isCTranslate2ModelDirectory(ct2Path));
+
+    // Model and configuration without tokenizer must return false
+    QVERIFY(writeDummy(ct2ModelDir.filePath(QStringLiteral("model.bin"))));
+    QVERIFY(writeDummy(ct2ModelDir.filePath(QStringLiteral("config.json"))));
+    QVERIFY(!SttEngineFactory::isCTranslate2ModelDirectory(ct2Path));
+
+    // Complete model directory structure
+    QVERIFY(writeDummy(ct2ModelDir.filePath(QStringLiteral("tokenizer.json"))));
+
+    QVERIFY(SttEngineFactory::isCTranslate2ModelDirectory(ct2Path));
+    QCOMPARE(SttEngineFactory::inferEngineTypeFromPath(ct2Path), SttEngineType::CTranslate2);
+
+    QVERIFY(SttModelResolver::inspectModelFileOrDir(ct2Path, desc));
+    QCOMPARE(desc.engineType, SttEngineType::CTranslate2);
+
+    // Empty model weights must rejected
+    QVERIFY(writeDummy(ct2ModelDir.filePath(QStringLiteral("model.bin")), QByteArray()));
+    QVERIFY(!SttEngineFactory::isCTranslate2ModelDirectory(ct2Path));
 }
 
 void SttEngineTest::_testDiscoverModelsPrecedenceAndShadowing()

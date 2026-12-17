@@ -37,6 +37,8 @@ QString engineTypeLabel(SttEngineType type)
             return QStringLiteral("Vosk");
         case SttEngineType::Custom:
             return QStringLiteral("Custom");
+        case SttEngineType::CTranslate2:
+            return QStringLiteral("CTranslate2");
     }
     return QStringLiteral("STT");
 }
@@ -151,9 +153,11 @@ bool SttModelResolver::inspectModelFileOrDir(const QString& path, SttModelDescri
         const bool isOnnxBundle = dir.exists(QStringLiteral("tokens.txt")) ||
                                   dir.exists(QStringLiteral("manifest.json")) ||
                                   dir.exists(QStringLiteral("stt_manifest.json"));
-        if (!isVoskDir && !isOnnxBundle) {
+        const bool isCTranslate2Dir = SttEngineFactory::isCTranslate2ModelDirectory(info.absoluteFilePath());
+
+        if (!isVoskDir && !isOnnxBundle && !isCTranslate2Dir)
             return false;
-        }
+
     } else {
         return false;
     }

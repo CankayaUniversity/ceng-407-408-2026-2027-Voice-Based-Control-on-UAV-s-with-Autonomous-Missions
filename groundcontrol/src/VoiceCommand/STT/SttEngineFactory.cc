@@ -12,6 +12,31 @@
 
 QGC_LOGGING_CATEGORY(SttEngineFactoryLog, "VoiceCommand.SttEngineFactory")
 
+bool SttEngineFactory::isCTranslate2ModelDirectory(const QString& directoryPath)
+{
+    if (directoryPath.trimmed().isEmpty())
+        return false;
+
+    const QDir dir(directoryPath);
+
+    if (!dir.exists())
+        return false;
+
+    const auto isValidFile = [&dir](const QString& fileName) {
+        const QFileInfo fileInfo(dir.filePath(fileName));
+        return fileInfo.isFile() && fileInfo.isReadable() && fileInfo.size() > 0;
+    };
+    const bool hasModel = isValidFile(QStringLiteral("model.bin"));
+
+    const bool hasConfig = isValidFile(QStringLiteral("config.json"));
+
+    const bool hasTokenizer = isValidFile(QStringLiteral("tokenizer.json")) ||
+                              isValidFile(QStringLiteral("vocabulary.json")) ||
+                              isValidFile(QStringLiteral("vocabulary.txt"));
+
+    return hasModel && hasConfig && hasTokenizer;
+}
+
 SttEngineType SttEngineFactory::inferEngineTypeFromPath(const QString& modelPath)
 {
     const QString trimmed = modelPath.trimmed();
@@ -22,6 +47,9 @@ SttEngineType SttEngineFactory::inferEngineTypeFromPath(const QString& modelPath
     const QFileInfo info(trimmed);
     const QString fileName = info.fileName().toLower();
     const QString suffix = info.suffix().toLower();
+
+    if (info.isDir() && isCTranslate2ModelDirectory(info.absoluteFilePath()))
+        return SttEngineType::CTranslate2;
 
     if (suffix == QStringLiteral("onnx") || fileName.contains(QStringLiteral("onnx"))) {
         return SttEngineType::Onnx;
@@ -59,10 +87,14 @@ std::unique_ptr<SpeechToTextInterface> SttEngineFactory::create(SttEngineType en
                 << "Requested STT engine type Onnx requires building with QGC_ENABLE_STT_ONNX=ON.";
             return nullptr;
 #endif
+        case SttEngineType::CTranslate2:
+            qCWarning(SttEngineFactoryLog) << "Requested STT engine type CTranslate2 is not yet implemented.";
+            return nullptr;
+
         case SttEngineType::Vosk:
         case SttEngineType::Custom:
-            qCWarning(SttEngineFactoryLog) << "Requested STT engine type" << static_cast<int>(engineType)
-                                           << "is not yet registered; only WhisperEngine is available in Phase 1.";
+            qCWarning(SttEngineFactoryLog)
+                << "Requested STT engine type" << static_cast<int>(engineType) << "is not yet registered.";
             return nullptr;
     }
 
