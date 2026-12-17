@@ -37,7 +37,7 @@ The voice processing module embedded directly within the QGroundControl binary a
 _Avoid_: Voice daemon, external voice service, IPC voice bridge
 
 **Intent Parser Interface (`IntentParserInterface`)**:
-An abstract C++ interface responsible for mapping transcribed text and a `VehicleStateSnapshot` into an ordered list of `MissionIntent` structures (`IntentParseResult`). Enables swapping or chaining Tier 1 (`DeterministicMatcher`) and Tier 2 (Local LLM/ONNX NLU) parsers without modifying upstream orchestration.
+An abstract C++ interface responsible for mapping transcribed text and a `VehicleStateSnapshot` into an ordered list of `MissionIntent` structures (`IntentParseResult`). Enables swapping Phase 2+ regex-free local NLU backends (`Gliner2IntentParser`, `Seq2SeqDslIntentParser`, `LlamaIntentParser`), the built-in `DeterministicMatcher` fallback, or a deferred regex-free `TieredIntentParser` cascade without modifying upstream orchestration (`ADR-0005`, `ADR-0013`).
 _Avoid_: Hardcoded regex parser, direct STT-to-MAVLink coupling
 
 **Local-Only Processing**:
@@ -69,7 +69,7 @@ An audio acquisition method where voice recording is explicitly triggered by ope
 _Avoid_: Always-listening, hotword activation, wake-word loop
 
 **Speech-to-Text Engine Factory (`SttEngineFactory`)**:
-A model-driven factory that inspects the selected `SttModelDescriptor` (or model file format/manifest) and automatically instantiates the matching `SpeechToTextInterface` backend (`WhisperEngine`, `OnnxEngine`, etc.), abstracting runtime engine selection from the operator.
+A model-driven factory that inspects the selected `SttModelDescriptor` (or model file format/manifest) and automatically instantiates the matching `SpeechToTextInterface` backend (`WhisperEngine`, `FasterWhisperEngine`, `OnnxSttEngine`, etc.), abstracting runtime engine selection from the operator.
 _Avoid_: Manual user engine selection, mismatched model-engine pairing
 
 **Speech-to-Text Interface (`SpeechToTextInterface`)**:
@@ -81,7 +81,7 @@ A stateful `QObject` sub-component (parallel to `AudioDeviceManager`) that manag
 _Avoid_: Embedding model selection state inside `VoiceCommandManager` or `SttModelResolver`
 
 **Speech-to-Text Model Resolver (`SttModelResolver`)**:
-A stateless utility class responsible solely for scanning the 5-stage cross-platform model directory cascade, inspecting model files/directories (`*.bin`, `*.gguf`, `*.onnx`, `vosk-model-*`), and resolving `SttConfig` paths.
+A stateless utility class responsible solely for scanning the 4-stage cross-platform model directory cascade, inspecting model files/directories (`*.bin`, `*.gguf`, `*.onnx`, CTranslate2 Whisper directories, `vosk-model-*`), and resolving `SttConfig` paths.
 _Avoid_: Hardcoded model lists, stateful path resolver
 
 **Swarm Controller**:

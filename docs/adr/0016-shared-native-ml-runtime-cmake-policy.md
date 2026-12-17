@@ -10,7 +10,7 @@ Both the Local NLU Evaluation Epic (`#76`, `ADR-0013`) and the parallel Local ST
    - Keep subsystem backend CMake options (`QGC_ENABLE_NLU_ONNX`, `QGC_ENABLE_STT_ONNX`, `QGC_ENABLE_STT_VAD_ONNX`; `QGC_ENABLE_NLU_CT2`, `QGC_ENABLE_STT_CT2`; `QGC_ENABLE_NLU_LLAMA`) opt-in (`OFF` by default) so standard QGC builds remain fast and free of extra ML dependencies.
    - Enabling any subsystem flag internally activates the corresponding shared runtime option (`QGC_ENABLE_ONNXRUNTIME`, `QGC_ENABLE_CTRANSLATE2`, or shared `ggml`), preventing duplicate `FetchContent` or `find_package` invocations when both STT and NLU flags are enabled together.
 3. **Non-Blocking Cross-Epic Coordination**:
-   - Whichever epic lands a runtime's CMake integration first provides the shared helper module (`#87` for ONNX Runtime, `#88` for CTranslate2, `#89` for `ggml`/Vulkan deduplication); the parallel epic reuses those shared targets without redefining them.
+   - Whichever epic lands a runtime's CMake integration first provides the shared helper module (`#87` for ONNX Runtime, `#187` for CTranslate2, `#89` for `ggml`/Vulkan deduplication); the parallel epic reuses those shared targets without redefining them.
    - Cross-epic GitHub issues use non-blocking `Relates to` references rather than hard blocking dependencies.
 4. **Cross-Platform & GPU Fallback Parity**:
    - Each shared runtime integration must support Linux and Windows, default to CPU execution, allow optional GPU/Vulkan acceleration with automatic CPU fallback (`REQ-CORE-089`, `REQ-CORE-090`, `REQ-CORE-102`), and suppress third-party compiler warnings via `qgc_disable_dependency_warnings`.
