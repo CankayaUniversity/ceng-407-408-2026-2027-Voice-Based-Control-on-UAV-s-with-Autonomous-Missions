@@ -14,12 +14,15 @@
 #include "AudioCapture.h"
 #include "AudioDeviceManager.h"
 #include "NLU/IntentParserInterface.h"
+#include "NLU/NluModelManager.h"
 #include "NLU/NluService.h"
 #include "PttShortcutHandler.h"
 #include "STT/SpeechToTextInterface.h"
 #include "STT/SttService.h"
+#include "SettingsManager.h"
 #include "VoiceCommandManager.h"
 #include "VoiceCommandQueueRunner.h"
+#include "VoiceCommandSettings.h"
 
 namespace {
 
@@ -181,6 +184,10 @@ void VoiceCommandManagerTest::cleanup()
     if (VoiceCommandManager::instance()->sttModelManager()) {
         VoiceCommandManager::instance()->sttModelManager()->setSearchOverride(QString(), false);
     }
+    if (VoiceCommandManager::instance()->nluModelManager()) {
+        VoiceCommandManager::instance()->nluModelManager()->setSearchOverride(QString(), false);
+    }
+    VoiceCommandManager::instance()->init(nullptr);
     VoiceCommandManager::instance()->setSttModelCheckEnabled(false);
     UnitTest::cleanup();
 }
@@ -621,20 +628,32 @@ void VoiceCommandManagerTest::_testRecognitionTestTranscription()
     QCOMPARE(confirmation.count(), 0);
     QCOMPARE(warnings.count(), 0);
 
-    // A complete sequence is previewed by the built-in matcher, not the injected command parser.
-    RejectingParser parser;
-    manager->setIntentParser(&parser);
+    // Settings recognition test routes through the active selected/injected NLU parser (REQ-CORE-101).
+    RejectingParser rejectingParser;
+    manager->setIntentParser(&rejectingParser);
     manager->_isRecognitionTestActive = true;
     manager->_onTranscriptionFinished({true, QStringLiteral("arm and then take off to 5 meters"), 0.9f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->isRecognitionTestActive(), false, 1000);
+    QCOMPARE(manager->recognitionTestTranscript(), QStringLiteral("arm and then take off to 5 meters"));
+    QVERIFY(manager->recognitionTestIntent().isEmpty());
+    QCOMPARE(confirmation.count(), 0);
+    QCOMPARE(warnings.count(), 0);
+
+    // Clearing the injected parser restores DeterministicMatcher on NluWorker.
+    manager->setIntentParser(nullptr);
+    manager->_isRecognitionTestActive = true;
+    manager->_onTranscriptionFinished({true, QStringLiteral("arm and then take off to 5 meters"), 0.9f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->isRecognitionTestActive(), false, 1000);
     QCOMPARE(manager->recognitionTestTranscript(), QStringLiteral("arm and then take off to 5 meters"));
     QCOMPARE(manager->recognitionTestIntent(), QStringLiteral("Arm → Take off to 5 m"));
-    QCOMPARE(resultChanged.count(), 2);
+    QCOMPARE(resultChanged.count(), 3);
     QCOMPARE(confirmation.count(), 0);
     QCOMPARE(warnings.count(), 0);
 
     // A partial match must not show a misleading action.
     manager->_isRecognitionTestActive = true;
     manager->_onTranscriptionFinished({true, QStringLiteral("arm and then nonsense"), 0.9f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->isRecognitionTestActive(), false, 1000);
     QCOMPARE(manager->recognitionTestTranscript(), QStringLiteral("arm and then nonsense"));
     QVERIFY(manager->recognitionTestIntent().isEmpty());
     QCOMPARE(confirmation.count(), 0);
@@ -650,6 +669,7 @@ void VoiceCommandManagerTest::_testRecognitionTestErrors()
 
     manager->_isRecognitionTestActive = true;
     manager->_onTranscriptionFinished({true, QStringLiteral("arm"), 0.9f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->isRecognitionTestActive(), false, 1000);
     QCOMPARE(manager->recognitionTestIntent(), QStringLiteral("Arm"));
 
     manager->_isRecognitionTestActive = true;
@@ -696,6 +716,7 @@ void VoiceCommandManagerTest::_testRecognitionTestRecordingWithoutVehicle()
 
     manager->_isRecognitionTestActive = true;
     manager->_onTranscriptionFinished({true, QStringLiteral("land"), 0.9f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->isRecognitionTestActive(), false, 1000);
     QCOMPARE(manager->recognitionTestIntent(), QStringLiteral("Land"));
 
     QVERIFY(manager->startRecognitionTest());
@@ -1134,6 +1155,101 @@ void VoiceCommandManagerTest::_testSequentialPreWarmOrdersSttBeforeNlu()
     QVERIFY(mockStt->_lastInitThread.load() != QThread::currentThread());
     QVERIFY(mockNlu->_lastInitThread.load() != QThread::currentThread());
     QVERIFY(mockStt->_lastInitThread.load() != mockNlu->_lastInitThread.load());
+}
+
+void VoiceCommandManagerTest::_testNluSettingsHotSwapAndFallback()
+{
+    ignoreLogMessage("VoiceCommand.IntentParserFactory", QtWarningMsg,
+                     QRegularExpression(QStringLiteral("Requested NLU engine type .*")));
+
+    VoiceCommandManager* manager = VoiceCommandManager::instance();
+    VoiceCommandSettings* settings = SettingsManager::instance()->voiceCommandSettings();
+    QVERIFY(settings != nullptr);
+
+    const QVariant origModel = settings->nluSelectedModel()->rawValue();
+    const QVariant origTimeout = settings->nluIdleUnloadTimeout()->rawValue();
+    const QVariant origGpu = settings->nluUseGpu()->rawValue();
+    const QVariant origThreshold = settings->nluConfidenceThreshold()->rawValue();
+
+    QTemporaryDir tempRoot;
+    QVERIFY(tempRoot.isValid());
+    QFile fakeOnnx(QDir(tempRoot.path()).filePath(QStringLiteral("gliner2-base.onnx")));
+    QVERIFY(fakeOnnx.open(QIODevice::WriteOnly));
+    QVERIFY(fakeOnnx.write("ONNX_DATA") > 0);
+    fakeOnnx.close();
+
+    settings->nluSelectedModel()->setRawValue(QStringLiteral("deterministic"));
+    settings->nluIdleUnloadTimeout()->setRawValue(300);
+    settings->nluUseGpu()->setRawValue(false);
+    settings->nluConfidenceThreshold()->setRawValue(0.5);
+
+    manager->initFromSettings(settings);
+    manager->nluModelManager()->setSearchOverride(tempRoot.path(), true);
+    QCOMPARE(manager->nluModelManager()->availableModels().size(), 2);
+
+    // Selecting an unavailable ML backend hot-swaps and falls back cleanly to DeterministicMatcher
+    QSignalSpy statusSpy(manager, &VoiceCommandManager::nluStatusChanged);
+    manager->nluModelManager()->setSelectedModel(QStringLiteral("gliner2-base.onnx"));
+    QTRY_VERIFY_WITH_TIMEOUT(!manager->nluStatusWarning().isEmpty(), 1000);
+    QCOMPARE(manager->activeNluBackend(), QStringLiteral("deterministic"));
+    QVERIFY(statusSpy.count() >= 1);
+
+    // Parsing still works seamlessly via fallback
+    QSignalSpy confirmationSpy(manager, &VoiceCommandManager::commandConfirmationRequested);
+    manager->_setSessionState(VoiceCommandManager::SessionState::Processing);
+    manager->_onTranscriptionFinished({true, QStringLiteral("arm"), 0.95f, 10, {}});
+    QVERIFY(confirmationSpy.wait(1000));
+    QCOMPARE(confirmationSpy.first().first().value<IntentParseResult>().intents.first().action,
+             VoiceCommandAction::Arm);
+
+    // Switching back to deterministic clears the fallback warning
+    manager->resetSession();
+    manager->nluModelManager()->setSelectedModel(QStringLiteral("deterministic"));
+    QTRY_VERIFY_WITH_TIMEOUT(manager->nluStatusWarning().isEmpty(), 1000);
+    QCOMPARE(manager->activeNluBackend(), QStringLiteral("deterministic"));
+
+    settings->nluSelectedModel()->setRawValue(origModel);
+    settings->nluIdleUnloadTimeout()->setRawValue(origTimeout);
+    settings->nluUseGpu()->setRawValue(origGpu);
+    settings->nluConfidenceThreshold()->setRawValue(origThreshold);
+}
+
+void VoiceCommandManagerTest::_testNluConfidenceThresholdRejection()
+{
+    ignoreLogMessage("VoiceCommand.VoiceCommandManager", QtWarningMsg,
+                     QRegularExpression(QStringLiteral("Voice intent mapping failed:.*")));
+
+    VoiceCommandManager* manager = VoiceCommandManager::instance();
+    VoiceCommandSettings* settings = SettingsManager::instance()->voiceCommandSettings();
+    QVERIFY(settings != nullptr);
+
+    const QVariant origThreshold = settings->nluConfidenceThreshold()->rawValue();
+    settings->nluConfidenceThreshold()->setRawValue(0.8);
+    manager->initFromSettings(settings);
+
+    auto* lowConfidenceParser = new MockIntentParser();
+    lowConfidenceParser->_mockResult = {
+        true,
+        QString(),
+        {MissionIntent{VoiceCommandAction::Arm, {}, -1, QStringLiteral("Arm")}},
+        QString(),
+        0.4f,
+        5,
+    };
+    manager->setIntentParser(lowConfidenceParser, true);
+
+    QSignalSpy warningSpy(manager, &VoiceCommandManager::voiceCommandWarning);
+    QSignalSpy confirmationSpy(manager, &VoiceCommandManager::commandConfirmationRequested);
+
+    manager->_setSessionState(VoiceCommandManager::SessionState::Processing);
+    manager->_onTranscriptionFinished({true, QStringLiteral("arm"), 0.95f, 10, {}});
+
+    QVERIFY(warningSpy.wait(1000));
+    QCOMPARE(warningSpy.first().first().toString(), QStringLiteral("Voice Command is Failed"));
+    QCOMPARE(confirmationSpy.count(), 0);
+    QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Idle);
+
+    settings->nluConfidenceThreshold()->setRawValue(origThreshold);
 }
 
 UT_REGISTER_TEST(VoiceCommandManagerTest, TestLabel::Unit, TestLabel::Utilities)

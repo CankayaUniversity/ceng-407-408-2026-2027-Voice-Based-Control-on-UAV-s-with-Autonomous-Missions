@@ -49,4 +49,8 @@ private slots:
 
     // Issue #185
     void _testSequentialPreWarmOrdersSttBeforeNlu();
+
+    // Issue #184
+    void _testNluSettingsHotSwapAndFallback();
+    void _testNluConfidenceThresholdRejection();
 };

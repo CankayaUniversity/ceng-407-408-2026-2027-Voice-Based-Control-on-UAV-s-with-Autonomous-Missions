@@ -8,6 +8,7 @@
 
 #include "ConfirmationQueue.h"
 #include "Execution/VoiceCommandExecutor.h"
+#include "NLU/NluModelManager.h"
 #include "NLU/NluService.h"
 #include "PttShortcutHandler.h"
 #include "STT/SttModelManager.h"
@@ -274,7 +275,8 @@ void VoiceCommandLayersTest::_testSttServiceWorkerIsolation()
 
 void VoiceCommandLayersTest::_testNluServiceWorkerIsolation()
 {
-    NluService service([]() { return false; }, []() { return 0; });
+    NluModelManager modelManager;
+    NluService service(&modelManager, []() { return false; }, []() { return 0; });
 
     auto* parser = new IsolatedIntentParser();
     service.setIntentParser(parser, true);
