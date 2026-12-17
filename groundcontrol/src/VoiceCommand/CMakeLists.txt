@@ -38,6 +38,10 @@ target_sources(${CMAKE_PROJECT_NAME}
         NLU/IntentParserInterface.h
         NLU/NluModelResolver.cc
         NLU/NluModelResolver.h
+        NLU/NluService.cc
+        NLU/NluService.h
+        NLU/NluWorker.cc
+        NLU/NluWorker.h
         ConfirmationQueue.cc
         ConfirmationQueue.h
         Execution/VoiceCommandExecutor.cc
@@ -52,13 +56,15 @@ target_sources(${CMAKE_PROJECT_NAME}
         STT/SttModelManager.h
         STT/SttModelResolver.cc
         STT/SttModelResolver.h
+        STT/SttService.cc
+        STT/SttService.h
+        STT/SttWorker.cc
+        STT/SttWorker.h
         VehicleStateSnapshot.h
         VoiceCommandManager.cc
         VoiceCommandManager.h
         VoiceCommandQueueRunner.cc
         VoiceCommandQueueRunner.h
-        VoiceCommandWorker.cc
-        VoiceCommandWorker.h
         STT/WhisperEngine.cc
         STT/WhisperEngine.h
 )
