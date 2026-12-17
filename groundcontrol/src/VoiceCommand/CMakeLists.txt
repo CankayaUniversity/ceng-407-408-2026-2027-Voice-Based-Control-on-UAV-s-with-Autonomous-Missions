@@ -33,7 +33,11 @@ target_sources(${CMAKE_PROJECT_NAME}
         Commands/VoiceCommandInterface.h
         NLU/DeterministicMatcher.cc
         NLU/DeterministicMatcher.h
+        NLU/IntentParserFactory.cc
+        NLU/IntentParserFactory.h
         NLU/IntentParserInterface.h
+        NLU/NluModelResolver.cc
+        NLU/NluModelResolver.h
         MissionIntent.h
         STT/SpeechToTextInterface.h
         STT/SttEngineFactory.cc
@@ -62,6 +66,12 @@ file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/models/stt")
 target_compile_definitions(${CMAKE_PROJECT_NAME}
     PRIVATE
         QGC_STT_SOURCE_MODEL_DIR="${CMAKE_SOURCE_DIR}/models/stt"
+)
+
+file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/models/nlu")
+target_compile_definitions(${CMAKE_PROJECT_NAME}
+    PRIVATE
+        QGC_NLU_SOURCE_MODEL_DIR="${CMAKE_SOURCE_DIR}/models/nlu"
 )
 
 include(QGCWhisper)
