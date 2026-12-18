@@ -48,6 +48,7 @@ target_sources(${CMAKE_PROJECT_NAME}
         ConfirmationQueue.h
         Execution/VoiceCommandExecutor.cc
         Execution/VoiceCommandExecutor.h
+        MissionIntent.cc
         MissionIntent.h
         PttShortcutHandler.cc
         PttShortcutHandler.h
