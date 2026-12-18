@@ -6,6 +6,8 @@ target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
         DeterministicMatcherTest.cc
         DeterministicMatcherTest.h
+        MissionIntentTest.cc
+        MissionIntentTest.h
         NluModelManagerTest.cc
         NluModelManagerTest.h
         NluParserInfrastructureTest.cc
@@ -25,6 +27,7 @@ target_sources(${CMAKE_PROJECT_NAME}
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_qgc_test(SttEngineTest LABELS Unit Utilities)
+add_qgc_test(MissionIntentTest LABELS Unit Utilities)
 add_qgc_test(DeterministicMatcherTest LABELS Unit Utilities)
 add_qgc_test(NluModelManagerTest LABELS Unit Utilities)
 add_qgc_test(NluParserInfrastructureTest LABELS Unit Utilities)
