@@ -9,49 +9,76 @@ namespace {
 
 constexpr std::array<VoiceCommandActionMetadata, 12> kActionMetadataTable{{
     // Arm
-    {.action=VoiceCommandAction::Arm, .kind=VoiceCommandActionKind::Atomic, .name=QLatin1StringView("Arm"), .defaultDisplaySummary=QLatin1StringView("Arm")},
+    {.action = VoiceCommandAction::Arm,
+     .kind = VoiceCommandActionKind::Atomic,
+     .name = QLatin1StringView("Arm"),
+     .defaultDisplaySummary = QLatin1StringView("Arm")},
 
     // Disarm
-    {.action=VoiceCommandAction::Disarm, .kind=VoiceCommandActionKind::Atomic, .name=QLatin1StringView("Disarm"),
-     .defaultDisplaySummary=QLatin1StringView("Disarm")},
+    {.action = VoiceCommandAction::Disarm,
+     .kind = VoiceCommandActionKind::Atomic,
+     .name = QLatin1StringView("Disarm"),
+     .defaultDisplaySummary = QLatin1StringView("Disarm")},
 
     // Takeoff
-    {.action=VoiceCommandAction::Takeoff, .kind=VoiceCommandActionKind::Atomic, .name=QLatin1StringView("Takeoff"),
-     .defaultDisplaySummary=QLatin1StringView("Take off")},
+    {.action = VoiceCommandAction::Takeoff,
+     .kind = VoiceCommandActionKind::Atomic,
+     .name = QLatin1StringView("Takeoff"),
+     .defaultDisplaySummary = QLatin1StringView("Take off")},
 
     // Land
-    {.action=VoiceCommandAction::Land, .kind=VoiceCommandActionKind::Atomic, .name=QLatin1StringView("Land"), .defaultDisplaySummary=QLatin1StringView("Land")},
-    
+    {.action = VoiceCommandAction::Land,
+     .kind = VoiceCommandActionKind::Atomic,
+     .name = QLatin1StringView("Land"),
+     .defaultDisplaySummary = QLatin1StringView("Land")},
+
     // Hold
-    {.action=VoiceCommandAction::Hold, .kind=VoiceCommandActionKind::Atomic, .name=QLatin1StringView("Hold"),
-     .defaultDisplaySummary=QLatin1StringView("Hold position")},
+    {.action = VoiceCommandAction::Hold,
+     .kind = VoiceCommandActionKind::Atomic,
+     .name = QLatin1StringView("Hold"),
+     .defaultDisplaySummary = QLatin1StringView("Hold position")},
 
     // Return To Launch (RTL)
-    {.action=VoiceCommandAction::ReturnToLaunch, .kind=VoiceCommandActionKind::Atomic, .name=QLatin1StringView("ReturnToLaunch"),
-     .defaultDisplaySummary=QLatin1StringView("Return to launch")},
+    {.action = VoiceCommandAction::ReturnToLaunch,
+     .kind = VoiceCommandActionKind::Atomic,
+     .name = QLatin1StringView("ReturnToLaunch"),
+     .defaultDisplaySummary = QLatin1StringView("Return to launch")},
 
     // Change Altitude
-    {.action=VoiceCommandAction::ChangeAltitude, .kind=VoiceCommandActionKind::Atomic, .name=QLatin1StringView("ChangeAltitude"),
-     .defaultDisplaySummary=QLatin1StringView("Change altitude")},
+    {.action = VoiceCommandAction::ChangeAltitude,
+     .kind = VoiceCommandActionKind::Atomic,
+     .name = QLatin1StringView("ChangeAltitude"),
+     .defaultDisplaySummary = QLatin1StringView("Change altitude")},
 
     // Change Heading
-    {.action=VoiceCommandAction::ChangeHeading, .kind=VoiceCommandActionKind::Atomic, .name=QLatin1StringView("ChangeHeading"),
-     .defaultDisplaySummary=QLatin1StringView("Change heading")},
+    {.action = VoiceCommandAction::ChangeHeading,
+     .kind = VoiceCommandActionKind::Atomic,
+     .name = QLatin1StringView("ChangeHeading"),
+     .defaultDisplaySummary = QLatin1StringView("Change heading")},
 
     // Move
-    {.action=VoiceCommandAction::Move, .kind=VoiceCommandActionKind::Atomic, .name=QLatin1StringView("Move"), .defaultDisplaySummary=QLatin1StringView("Move")},
+    {.action = VoiceCommandAction::Move,
+     .kind = VoiceCommandActionKind::Atomic,
+     .name = QLatin1StringView("Move"),
+     .defaultDisplaySummary = QLatin1StringView("Move")},
 
     // Orbit
-    {.action=VoiceCommandAction::Orbit, .kind=VoiceCommandActionKind::CompositeGoal, .name=QLatin1StringView("Orbit"),
-     .defaultDisplaySummary=QLatin1StringView("Orbit")},
+    {.action = VoiceCommandAction::Orbit,
+     .kind = VoiceCommandActionKind::CompositeGoal,
+     .name = QLatin1StringView("Orbit"),
+     .defaultDisplaySummary = QLatin1StringView("Orbit")},
 
     // Emergency Stop
-    {.action=VoiceCommandAction::EmergencyStop, .kind=VoiceCommandActionKind::Atomic, .name=QLatin1StringView("EmergencyStop"),
-     .defaultDisplaySummary=QLatin1StringView("Emergency stop")},
-     
+    {.action = VoiceCommandAction::EmergencyStop,
+     .kind = VoiceCommandActionKind::Atomic,
+     .name = QLatin1StringView("EmergencyStop"),
+     .defaultDisplaySummary = QLatin1StringView("Emergency stop")},
+
     // Go to waypoint
-    {.action=VoiceCommandAction::GotoWaypoint, .kind=VoiceCommandActionKind::CompositeGoal, .name=QLatin1StringView("GotoWaypoint"),
-     .defaultDisplaySummary=QLatin1StringView("Go to waypoint")},
+    {.action = VoiceCommandAction::GotoWaypoint,
+     .kind = VoiceCommandActionKind::CompositeGoal,
+     .name = QLatin1StringView("GotoWaypoint"),
+     .defaultDisplaySummary = QLatin1StringView("Go to waypoint")},
 }};
 
 std::optional<int> parseStrictInt(const QJsonValue& value)
@@ -188,7 +215,7 @@ std::optional<MissionIntent> MissionIntent::fromJson(const QJsonObject& obj)
     int parsedVehicleId = -1;
     if (obj.contains(QStringLiteral("targetVehicleId"))) {
         const std::optional<int> idOpt = parseStrictInt(obj.value(QStringLiteral("targetVehicleId")));
-        
+
         if (!idOpt.has_value()) {
             return std::nullopt;
         }
@@ -203,7 +230,7 @@ std::optional<MissionIntent> MissionIntent::fromJson(const QJsonObject& obj)
         if (!summaryVal.isString()) {
             return std::nullopt;
         }
-        
+
         parsedSummary = summaryVal.toString();
     }
 

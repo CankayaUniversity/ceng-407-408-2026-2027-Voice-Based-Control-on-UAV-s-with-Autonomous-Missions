@@ -74,7 +74,7 @@ QString formatTakeoffSummary(const MissionIntent& intent)
     if (altitude.has_value()) {
         return QStringLiteral("Take off to %1 m").arg(formatNumber(*altitude));
     }
-    
+
     return QStringLiteral("Take off");
 }
 
@@ -138,7 +138,7 @@ QString formatGotoWaypointSummary(const MissionIntent& intent)
     if (speed.has_value()) {
         summary += QStringLiteral(" at %1 m/s").arg(formatNumber(*speed));
     }
-    
+
     return summary;
 }
 
@@ -247,7 +247,7 @@ QString GoalExpander::formatDisplaySummary(const MissionIntent& intent)
         case VoiceCommandAction::ChangeAltitude: {
             const std::optional<double> altitude =
                 finitePositiveParam(intent.parameters, VoiceCommandParam::altitude());
-                
+
             return altitude.has_value() ? QStringLiteral("Change altitude to %1 m").arg(formatNumber(*altitude))
                                         : QString(voiceCommandActionMetadata(intent.action).defaultDisplaySummary);
         }
@@ -288,7 +288,7 @@ void GoalExpander::_expandAtomic(const MissionIntent& intent, VehicleStateSnapsh
 
     const MissionIntent resolved = copyWithResolvedSummary(intent);
     outSequence.append(resolved);
-    
+
     _applyProjectedStateEffect(resolved, projectedState);
 }
 
@@ -355,12 +355,11 @@ void GoalExpander::_applyProjectedStateEffect(const MissionIntent& intent, Vehic
             if (projectedState.isFlying) {
                 if (const std::optional<double> alt =
                         finitePositiveParam(intent.parameters, VoiceCommandParam::altitude())) {
-
                     projectedState.currentAltitudeM = *alt;
                 }
             }
             break;
-            
+
         case VoiceCommandAction::Hold:
         case VoiceCommandAction::ChangeHeading:
         case VoiceCommandAction::Move:
