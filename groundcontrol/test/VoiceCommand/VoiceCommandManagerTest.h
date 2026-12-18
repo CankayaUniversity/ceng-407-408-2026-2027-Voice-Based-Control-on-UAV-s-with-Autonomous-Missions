@@ -41,4 +41,16 @@ private slots:
     // Issues #48, #49, #112
     void _testExecutionStateNotifications();
     void _testExecutionStepTrackingAndClear();
+
+    // Issue #84
+    void _testAsyncIntentParsingRunsOnWorkerThread();
+    void _testNluPreWarmAndIdleUnloadLifecycle();
+    void _testStaleParseIgnoredAfterResetSession();
+
+    // Issue #185
+    void _testSequentialPreWarmOrdersSttBeforeNlu();
+
+    // Issue #184
+    void _testNluSettingsHotSwapAndFallback();
+    void _testNluConfidenceThresholdRejection();
 };

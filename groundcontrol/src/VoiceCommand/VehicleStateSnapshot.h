@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtCore/QMetaType>
 #include <QtCore/QString>
 
 struct VehicleStateSnapshot
@@ -11,3 +12,5 @@ struct VehicleStateSnapshot
     QString flightMode;
     int vehicleId = -1;
 };
+
+Q_DECLARE_METATYPE(VehicleStateSnapshot)

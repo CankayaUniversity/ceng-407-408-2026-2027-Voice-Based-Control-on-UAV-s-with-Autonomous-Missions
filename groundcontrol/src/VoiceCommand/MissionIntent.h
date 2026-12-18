@@ -73,11 +73,15 @@ struct IntentParseResult
     Q_PROPERTY(QString rawTranscript MEMBER rawTranscript)
     Q_PROPERTY(QList<MissionIntent> intents MEMBER intents)
     Q_PROPERTY(QString errorMessage MEMBER errorMessage)
+    Q_PROPERTY(float confidence MEMBER confidence)
+    Q_PROPERTY(qint64 inferenceTimeMs MEMBER inferenceTimeMs)
 
 public:
     bool success = false;
     QString rawTranscript;
     QList<MissionIntent> intents;
     QString errorMessage;
+    float confidence = 1.0f;
+    qint64 inferenceTimeMs = 0;
 };
 Q_DECLARE_METATYPE(IntentParseResult)

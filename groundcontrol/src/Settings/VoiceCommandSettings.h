@@ -25,4 +25,8 @@ public:
     DEFINE_SETTINGFACT(sttSelectedModel)
     DEFINE_SETTINGFACT(sttIdleUnloadTimeout)
     DEFINE_SETTINGFACT(sttUseGpu)
+    DEFINE_SETTINGFACT(nluSelectedModel)
+    DEFINE_SETTINGFACT(nluIdleUnloadTimeout)
+    DEFINE_SETTINGFACT(nluUseGpu)
+    DEFINE_SETTINGFACT(nluConfidenceThreshold)
 };

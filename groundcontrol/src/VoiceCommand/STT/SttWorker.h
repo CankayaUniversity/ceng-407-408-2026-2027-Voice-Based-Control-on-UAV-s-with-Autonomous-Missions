@@ -7,14 +7,14 @@
 #include "STT/SpeechToTextInterface.h"
 
 /// \brief Background worker executing STT model loading, inference, and memory release
-/// on a dedicated QThread so QGC GUI thread remains 100% responsive.
-class VoiceCommandWorker : public QObject
+/// on a dedicated QThread (SttWorkerThread).
+class SttWorker : public QObject
 {
     Q_OBJECT
 
 public:
-    explicit VoiceCommandWorker(QObject* parent = nullptr);
-    ~VoiceCommandWorker() override;
+    explicit SttWorker(QObject* parent = nullptr);
+    ~SttWorker() override;
 
     void setEngine(SpeechToTextInterface* engine, bool takeOwnership);
 
@@ -31,6 +31,8 @@ signals:
     void transcriptionFinished(const SttResult& result);
 
 private:
+    void _ensureEngineForConfig(const SttConfig& config);
+
     SpeechToTextInterface* _engine = nullptr;
     bool _ownsEngine = false;
     SttConfig _currentConfig;
