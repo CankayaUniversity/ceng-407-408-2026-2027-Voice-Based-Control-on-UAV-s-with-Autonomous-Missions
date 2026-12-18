@@ -43,6 +43,11 @@ struct VoiceCommandActionMetadata
 
 namespace VoiceCommandParam {
 
+inline QString waypointNumber()
+{
+    return QStringLiteral("waypointNumber");
+}
+
 inline QString altitude()
 {
     return QStringLiteral("altitude");

@@ -8,6 +8,7 @@ class DeterministicMatcherTest : public UnitTest
 
 private slots:
     void _testCoreActions();
+    void _testWaypointAndOrbit();
     void _testSlotsAndSequence();
     void _testContextAndPrimitiveSafety();
     void _testTurkishCommands();

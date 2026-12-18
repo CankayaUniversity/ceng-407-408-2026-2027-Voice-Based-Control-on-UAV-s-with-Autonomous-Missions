@@ -77,6 +77,7 @@ public:
     Q_PROPERTY(QVariantList pendingIntents READ pendingIntentsVariant NOTIFY pendingIntentsChanged)
     Q_PROPERTY(QVariantList pendingIntentEnabled READ pendingIntentEnabledVariant NOTIFY pendingIntentsChanged)
     Q_PROPERTY(int activePendingIntentCount READ activePendingIntentCount NOTIFY pendingIntentsChanged)
+    Q_PROPERTY(bool hasNavigationGoal READ hasNavigationGoal NOTIFY pendingIntentsChanged)
     Q_PROPERTY(QString pendingTranscript READ pendingTranscript NOTIFY pendingIntentsChanged)
     Q_PROPERTY(bool hasPendingConfirmation READ hasPendingConfirmation NOTIFY pendingIntentsChanged)
     Q_PROPERTY(QVariantList executionSteps READ executionStepsVariant NOTIFY executionStepsChanged)
@@ -175,6 +176,7 @@ public:
     QVariantList pendingIntentEnabledVariant() const;
 
     int activePendingIntentCount() const;
+    bool hasNavigationGoal() const;
 
     QString pendingTranscript() const { return _confirmationQueue->transcript(); }
 

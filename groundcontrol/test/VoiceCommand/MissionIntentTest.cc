@@ -80,7 +80,8 @@ void MissionIntentTest::_testActionMetadataAndClassification()
 void MissionIntentTest::_testStandardParameterKeys()
 {
     const QStringList& keys = VoiceCommandParam::supportedKeys();
-    QCOMPARE(keys.size(), 5);
+    QCOMPARE(keys.size(), 6);
+    QVERIFY(VoiceCommandParam::isSupportedKey(QStringLiteral("waypointNumber")));
     QVERIFY(keys.contains(VoiceCommandParam::altitude()));
     QVERIFY(keys.contains(VoiceCommandParam::distance()));
     QVERIFY(keys.contains(VoiceCommandParam::direction()));
@@ -158,7 +159,8 @@ void MissionIntentTest::_testJsonSerializationRoundTrip()
         },
         {
             .action = VoiceCommandAction::GotoWaypoint,
-            .parameters = {{VoiceCommandParam::altitude(), 30.0}, {VoiceCommandParam::heading(), 180.0}},
+            .parameters = {{VoiceCommandParam::altitude(), 30.0}, {VoiceCommandParam::heading(), 180.0},
+                           {VoiceCommandParam::waypointNumber(), 3}},
             .targetVehicleId = 7,
             .displaySummary = QStringLiteral("Go to waypoint"),
         },

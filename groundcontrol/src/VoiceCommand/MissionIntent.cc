@@ -106,7 +106,7 @@ namespace VoiceCommandParam {
 
 const QStringList& supportedKeys()
 {
-    static const QStringList keys{altitude(), distance(), direction(), speed(), heading()};
+    static const QStringList keys{altitude(), distance(), direction(), speed(), heading(), waypointNumber()};
     return keys;
 }
 

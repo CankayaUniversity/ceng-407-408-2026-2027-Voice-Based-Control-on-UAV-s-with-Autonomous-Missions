@@ -731,6 +731,27 @@ void VoiceCommandManagerTest::_testRecognitionTestRecordingWithoutVehicle()
     AudioCapture::instance()->setAudioInputDeviceForTesting(nullptr);
 }
 
+void VoiceCommandManagerTest::_testNavigationExpansion()
+{
+    VoiceCommandManager* manager = VoiceCommandManager::instance();
+    QSignalSpy approved(manager, &VoiceCommandManager::commandApproved);
+    manager->_onTranscriptionFinished({true, QStringLiteral("go to waypoint 2 then orbit"), 0.95f, 10, {}});
+    QTRY_VERIFY_WITH_TIMEOUT(manager->hasPendingConfirmation(), 1000);
+    const auto& steps = manager->pendingIntents();
+    QCOMPARE(steps.size(), 4);
+    QCOMPARE(steps[0].action, VoiceCommandAction::Arm);
+    QCOMPARE(steps[1].action, VoiceCommandAction::Takeoff);
+    QCOMPARE(steps[2].action, VoiceCommandAction::GotoWaypoint);
+    QCOMPARE(steps[3].action, VoiceCommandAction::Orbit);
+    QCOMPARE(steps[3].parameters.value(VoiceCommandParam::distance()).toDouble(), 10.0);
+    QVERIFY(steps[3].displaySummary.contains(QStringLiteral("radius 10 m")));
+    manager->togglePendingIntent(2);
+    QCOMPARE(manager->activePendingIntentCount(), 4);
+    manager->approvePendingCommand();
+    QCOMPARE(approved.count(), 0);
+    QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Idle);
+}
+
 void VoiceCommandManagerTest::_testConfirmationApproveFlow()
 {
     VoiceCommandManager* manager = VoiceCommandManager::instance();

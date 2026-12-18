@@ -1,8 +1,69 @@
 #include "DeterministicMatcher.h"
+#include "GoalExpander.h"
 
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QHash>
 #include <QtCore/QRegularExpression>
+#include <cmath>
+
+namespace {
+
+int waypointNumber(const QString& token)
+{
+    static const QHash<QString, int> numbers{
+        {"one", 1}, {"two", 2}, {"three", 3}, {"four", 4}, {"five", 5},
+        {"six", 6}, {"seven", 7}, {"eight", 8}, {"nine", 9}, {"ten", 10},
+        {"bir", 1}, {"iki", 2}, {"üç", 3}, {"dört", 4}, {"beş", 5},
+        {"altı", 6}, {"yedi", 7}, {"sekiz", 8}, {"dokuz", 9}, {"on", 10},
+    };
+    return numbers.value(token, token.toInt());
+}
+
+bool matchGoal(const QString& clause, int vehicleId, QList<MissionIntent>& intents)
+{
+    static const QRegularExpression waypoint(QStringLiteral(
+        R"(^(?:(?:go|fly|navigate) to way\s?point (?:number )?([a-z]+|\d+)|([a-zçğıöşü]+|\d+)\.?(?: numaralı)? (?:yol noktasına|noktaya) git)$)"));
+    static const QRegularExpression orbit(QStringLiteral(
+        R"(^orbit(?: (?:around )?way\s?point (?:number )?([a-z]+|\d+))?(?: (?:with (?:a )?)?(?:radius of )?(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)(?: radius)?)?$)"));
+    static const QRegularExpression turkishOrbit(QStringLiteral(
+        R"(^(?:([a-zçğıöşü]+|\d+)\.?(?: numaralı)? (?:yol noktası|nokta) etrafında )?(?:(\d+(?:[.,]\d+)?) metre yarıçapla )?(?:yörüngeye gir|tur at)$)"));
+
+    auto match = waypoint.match(clause);
+    const bool isWaypoint = match.hasMatch();
+    if (!isWaypoint) {
+        match = orbit.match(clause);
+    }
+    if (!match.hasMatch()) {
+        match = turkishOrbit.match(clause);
+        if (!match.hasMatch()) {
+            return false;
+        }
+    }
+
+    MissionIntent goal;
+    goal.action = isWaypoint ? VoiceCommandAction::GotoWaypoint : VoiceCommandAction::Orbit;
+    goal.targetVehicleId = vehicleId;
+    const QString number = match.captured(isWaypoint ? match.lastCapturedIndex() : 1);
+    if (!number.isEmpty()) {
+        const int index = waypointNumber(number);
+        if (index <= 0) {
+            return false;
+        }
+        goal.parameters.insert(VoiceCommandParam::waypointNumber(), index);
+    }
+    if (!isWaypoint && match.hasCaptured(2)) {
+        const double radius = match.captured(2).replace(',', '.').toDouble();
+        if (!std::isfinite(radius) || radius <= 0) {
+            return false;
+        }
+        goal.parameters.insert(VoiceCommandParam::distance(), radius);
+    }
+    goal.displaySummary = GoalExpander::formatDisplaySummary(goal);
+    intents.append(goal);
+    return true;
+}
+
+}  // namespace
 
 bool DeterministicMatcher::initialize(const NluConfig& config)
 {
@@ -136,7 +197,7 @@ bool DeterministicMatcher::matchClause(const QString& clause, const VehicleState
         }
         intents.append(makeIntent(VoiceCommandAction::Move, summary, state.vehicleId, parameters));
     } else {
-        return false;
+        return matchGoal(clause, state.vehicleId, intents);
     }
     return true;
 }
