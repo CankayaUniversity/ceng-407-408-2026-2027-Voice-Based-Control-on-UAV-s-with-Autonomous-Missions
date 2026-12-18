@@ -33,6 +33,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         Commands/VoiceCommandInterface.h
         NLU/DeterministicMatcher.cc
         NLU/DeterministicMatcher.h
+        NLU/GoalExpander.cc
+        NLU/GoalExpander.h
         NLU/IntentParserFactory.cc
         NLU/IntentParserFactory.h
         NLU/IntentParserInterface.h
