@@ -179,14 +179,14 @@ jobs:
       - name: Install Qt ${{ env.QT_VERSION }}
         if: steps.cache-qt.outputs.cache-hit != 'true'
         run: |
-          pip install aqtinstall
           python groundcontrol/tools/setup/install_qt.py install \
             --version "${{ env.QT_VERSION }}" \
             --host windows \
             --target desktop \
             --arch win64_msvc2022_64 \
             --outdir "${RUNNER_TEMP}/.qt" \
-            --modules "${{ env.QT_MODULES }}"
+            --modules "${{ env.QT_MODULES }}" \
+            --aqt-source "git+https://github.com/miurahr/aqtinstall.git@8d961e61720b3c06583517fbc68d57ec0a4e9f95"
 
       - name: Set Qt Environment
         run: |
