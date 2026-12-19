@@ -134,6 +134,64 @@ void SttEngineTest::_testCTranslate2Model()
     QVERIFY(SttModelResolver::discoverModels(QString(), root.path(), true).isEmpty());
 }
 
+void SttEngineTest::_testAutomaticModelSelection()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    SttModelManager manager;
+    manager.setSearchOverride(root.path(), true);
+
+    const auto writeModelFile = [](const QString& path) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write("data") == 4;
+    };
+    const QDir ct2(root.filePath(QStringLiteral("faster-whisper-small")));
+    QVERIFY(QDir().mkpath(ct2.path()));
+    QVERIFY(writeModelFile(ct2.filePath(QStringLiteral("model.bin"))));
+    QVERIFY(writeModelFile(ct2.filePath(QStringLiteral("config.json"))));
+    QVERIFY(writeModelFile(ct2.filePath(QStringLiteral("tokenizer.json"))));
+    const QString ggml = root.filePath(QStringLiteral("ggml-base.bin"));
+    QVERIFY(writeModelFile(ggml));
+
+    manager.refreshModels();
+    QCOMPARE(manager.availableModels().size(), 2);
+    QVERIFY(manager.availableModels().first().startsWith(ct2.dirName()));
+#if defined(QGC_ENABLE_STT_CT2) && QGC_ENABLE_STT_CT2
+    const QString expected = ct2.absolutePath();
+#else
+    const QString expected = ggml;
+#endif
+    QCOMPARE(manager.currentResolvedConfig(1, false).modelPath, expected);
+    QCOMPARE(SttModelResolver::resolveConfig(1, QString(), false, QString(), root.path(), true).modelPath, expected);
+    manager.setSelectedModel(QStringLiteral("missing-model"));
+    QCOMPARE(manager.selectedModel(), QFileInfo(expected).fileName());
+    QVERIFY(manager.isModelAvailable());
+
+    // An explicit choice stays visible even if its backend is disabled.
+    manager.setSelectedModelIndex(0);
+    QCOMPARE(manager.selectedModel(), ct2.dirName());
+    QCOMPARE(manager.currentResolvedConfig(1, false).modelPath, ct2.absolutePath());
+    manager.setSelectedModelIndex(1);
+    QCOMPARE(manager.currentResolvedConfig(1, false).modelPath, ggml);
+
+    // Removing the selected file must not turn a disabled backend into the default.
+    QVERIFY(QFile::remove(ggml));
+    manager.refreshModels();
+    QCOMPARE(manager.availableModels().size(), 1);
+#if defined(QGC_ENABLE_STT_CT2) && QGC_ENABLE_STT_CT2
+    QCOMPARE(manager.selectedModel(), ct2.dirName());
+    QVERIFY(manager.isModelAvailable());
+#else
+    QCOMPARE(manager.selectedModelIndex(), -1);
+    QVERIFY(manager.selectedModel().isEmpty());
+    QVERIFY(!manager.isModelAvailable());
+    QVERIFY(manager.currentResolvedConfig(1, false).modelPath.isEmpty());
+    QVERIFY(writeModelFile(ggml));
+    manager.refreshModels();
+    QCOMPARE(manager.currentResolvedConfig(1, false).modelPath, ggml);
+#endif
+}
+
 void SttEngineTest::_testDynamicModelDiscovery()
 {
     QTemporaryDir tempRoot;

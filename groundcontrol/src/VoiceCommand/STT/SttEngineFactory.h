@@ -18,6 +18,9 @@ public:
     /// Infers the required STT engine family from a model file path or directory.
     static SttEngineType inferEngineTypeFromPath(const QString& modelPath);
 
+    /// Whether this build can create the engine without probing or loading a model.
+    static bool isEngineAvailable(SttEngineType engineType);
+
     /// Creates a concrete SpeechToTextInterface instance for the specified engine type.
     static std::unique_ptr<SpeechToTextInterface> create(SttEngineType engineType);
 

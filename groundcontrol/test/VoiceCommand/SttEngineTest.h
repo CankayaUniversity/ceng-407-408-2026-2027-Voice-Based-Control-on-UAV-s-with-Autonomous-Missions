@@ -12,6 +12,7 @@ private slots:
     void _testEngineFactoryCreate();
     void _testCTranslate2Model_data();
     void _testCTranslate2Model();
+    void _testAutomaticModelSelection();
     void _testDynamicModelDiscovery();
     void _testModelResolverFiveStageCascade();
     void _testResolveConfigTurkishUpgrade();

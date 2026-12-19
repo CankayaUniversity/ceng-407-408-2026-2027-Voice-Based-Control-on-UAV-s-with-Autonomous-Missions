@@ -72,6 +72,22 @@ SttEngineType SttEngineFactory::inferEngineTypeFromPath(const QString& modelPath
     return SttEngineType::Whisper;
 }
 
+bool SttEngineFactory::isEngineAvailable(SttEngineType engineType)
+{
+    switch (engineType) {
+        case SttEngineType::Whisper:
+#ifdef QGC_ENABLE_STT_ONNX
+        case SttEngineType::Onnx:
+#endif
+#if defined(QGC_ENABLE_STT_CT2) && QGC_ENABLE_STT_CT2
+        case SttEngineType::CTranslate2:
+#endif
+            return true;
+        default:
+            return false;
+    }
+}
+
 std::unique_ptr<SpeechToTextInterface> SttEngineFactory::create(SttEngineType engineType)
 {
     switch (engineType) {

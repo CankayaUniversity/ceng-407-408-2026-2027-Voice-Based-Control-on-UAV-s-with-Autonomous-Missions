@@ -202,37 +202,48 @@ QList<SttModelDescriptor> SttModelResolver::discoverModels(const QString& appDir
     return discovered;
 }
 
+int SttModelResolver::selectModelIndex(const QList<SttModelDescriptor>& models, const QString& requestedModel,
+                                       const QString& languageCode)
+{
+    const QString requested = requestedModel.trimmed();
+    if (!requested.isEmpty()) {
+        const QString requestedPath = QDir::fromNativeSeparators(requested);
+        for (int i = 0; i < models.size(); ++i) {
+            const SttModelDescriptor& desc = models.at(i);
+            if (desc.id.compare(requested, Qt::CaseInsensitive) == 0 ||
+                desc.displayName.compare(requested, Qt::CaseInsensitive) == 0 ||
+                desc.absoluteFilePath.compare(requestedPath, Qt::CaseInsensitive) == 0) {
+                return i;
+            }
+        }
+    }
+
+    int firstAvailable = -1;
+    for (int i = 0; i < models.size(); ++i) {
+        const SttModelDescriptor& desc = models.at(i);
+        if (!SttEngineFactory::isEngineAvailable(desc.engineType)) {
+            continue;
+        }
+        if (languageCode.isEmpty() || desc.supportedLanguages.contains(languageCode)) {
+            return i;
+        }
+        if (firstAvailable < 0) {
+            firstAvailable = i;
+        }
+    }
+    return firstAvailable;
+}
+
 bool SttModelResolver::resolveModel(const QString& selectedModelIdOrName, const QString& languageCode,
                                     SttModelDescriptor& outDescriptor, const QString& appDirPathOverride,
                                     const QString& envDirOverride, bool isolateToOverrides)
 {
     const QList<SttModelDescriptor> models = discoverModels(appDirPathOverride, envDirOverride, isolateToOverrides);
-    if (models.isEmpty()) {
+    const int index = selectModelIndex(models, selectedModelIdOrName, languageCode);
+    if (index < 0) {
         return false;
     }
-
-    const QString requested = selectedModelIdOrName.trimmed();
-    if (!requested.isEmpty()) {
-        for (const SttModelDescriptor& desc : models) {
-            if (desc.id.compare(requested, Qt::CaseInsensitive) == 0 ||
-                desc.displayName.compare(requested, Qt::CaseInsensitive) == 0 ||
-                desc.absoluteFilePath.compare(QDir::fromNativeSeparators(requested), Qt::CaseInsensitive) == 0) {
-                outDescriptor = desc;
-                return true;
-            }
-        }
-    }
-
-    // Fall back to preferred model supporting the requested language
-    for (const SttModelDescriptor& desc : models) {
-        if (desc.supportedLanguages.contains(languageCode)) {
-            outDescriptor = desc;
-            return true;
-        }
-    }
-
-    // Otherwise fall back to the first discovered model on disk
-    outDescriptor = models.first();
+    outDescriptor = models.at(index);
     return true;
 }
 
