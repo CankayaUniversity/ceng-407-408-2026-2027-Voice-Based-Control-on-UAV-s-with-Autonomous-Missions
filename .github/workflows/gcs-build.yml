@@ -22,6 +22,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  QT_VERSION: '6.11.1'
+  QT_MODULES: 'qtgraphs qtlocation qtpositioning qtspeech qtmultimedia qtserialport qtimageformats qtshadertools qtconnectivity qtquick3d qtsensors qtscxml qtwebsockets qthttpserver'
+
 jobs:
   build-linux:
     name: Linux Build (Qt 6)
@@ -82,23 +86,23 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /home/runner/.qt
-          key: qt-linux-6.11.1-gcc_64-v1
+          key: qt-linux-${{ env.QT_VERSION }}-gcc_64-v1
 
-      - name: Install Qt 6.11.1
+      - name: Install Qt ${{ env.QT_VERSION }}
         if: steps.cache-qt.outputs.cache-hit != 'true'
         run: |
           pip install aqtinstall
           python3 groundcontrol/tools/setup/install_qt.py install \
-            --version 6.11.1 \
+            --version "${{ env.QT_VERSION }}" \
             --host linux \
             --target desktop \
             --arch linux_gcc_64 \
             --outdir /home/runner/.qt \
-            --modules "qtgraphs qtlocation qtpositioning qtspeech qtmultimedia qtserialport qtimageformats qtshadertools qtconnectivity qtquick3d qtsensors qtscxml qtwebsockets qthttpserver"
+            --modules "${{ env.QT_MODULES }}"
 
       - name: Set Qt Environment
         run: |
-          QT_ROOT="/home/runner/.qt/6.11.1/gcc_64"
+          QT_ROOT="/home/runner/.qt/${{ env.QT_VERSION }}/gcc_64"
           echo "QT_ROOT_DIR=${QT_ROOT}" >> "$GITHUB_ENV"
           echo "CMAKE_PREFIX_PATH=${QT_ROOT}" >> "$GITHUB_ENV"
           echo "${QT_ROOT}/bin" >> "$GITHUB_PATH"
@@ -125,3 +129,176 @@ jobs:
       - name: Compile QGroundControl
         run: |
           cmake --build build --parallel $(nproc)
+
+  build-windows:
+    name: Windows Build (Qt 6)
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Configure Git for submodule checkout
+        run: |
+          git config --global core.longpaths true
+          git config --global url."https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "git@github.com:"
+
+      - name: Update submodules
+        run: |
+          git submodule update --init --recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup MSVC environment
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
+
+      - name: Install Windows Dependencies
+        run: |
+          python groundcontrol/tools/setup/install_dependencies --platform windows
+
+      - name: Restore Qt Cache
+        id: cache-qt
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/.qt
+          key: qt-windows-${{ env.QT_VERSION }}-msvc2022_64-v1
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        if: steps.cache-qt.outputs.cache-hit != 'true'
+        run: |
+          pip install aqtinstall
+          python groundcontrol/tools/setup/install_qt.py install \
+            --version "${{ env.QT_VERSION }}" \
+            --host windows \
+            --target desktop \
+            --arch win64_msvc2022_64 \
+            --outdir "${RUNNER_TEMP}/.qt" \
+            --modules "${{ env.QT_MODULES }}"
+
+      - name: Set Qt Environment
+        run: |
+          QT_ROOT="${RUNNER_TEMP}/.qt/${{ env.QT_VERSION }}/msvc2022_64"
+          echo "QT_ROOT_DIR=${QT_ROOT}" >> "$GITHUB_ENV"
+          echo "CMAKE_PREFIX_PATH=${QT_ROOT}" >> "$GITHUB_ENV"
+          echo "${QT_ROOT}/bin" >> "$GITHUB_PATH"
+
+      - name: Cache CPM dependencies
+        uses: actions/cache@v4
+        with:
+          path: groundcontrol/.cache/CPM
+          key: cpm-deps-${{ runner.os }}-${{ hashFiles('groundcontrol/cmake/modules/CPM.cmake', 'groundcontrol/CMakeLists.txt') }}
+          restore-keys: |
+            cpm-deps-${{ runner.os }}-
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -S groundcontrol \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_PREFIX_PATH="${{ env.QT_ROOT_DIR }}" \
+            -DQGC_BUILD_TESTING=OFF \
+            -DQGC_USE_CACHE=ON
+
+      - name: Compile QGroundControl
+        run: |
+          cmake --build build --parallel "$NUMBER_OF_PROCESSORS"
+
+  build-macos:
+    name: macOS Build (Qt 6)
+    runs-on: macos-15
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Configure Git for submodule checkout
+        run: |
+          git config --global url."https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "git@github.com:"
+
+      - name: Update submodules
+        run: |
+          git submodule update --init --recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '16.x'
+
+      - name: Install macOS Dependencies
+        run: |
+          python3 groundcontrol/tools/setup/install_dependencies --platform macos
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ runner.os }}-ccache-${{ github.workflow }}
+          max-size: 3G
+
+      - name: Restore Qt Cache
+        id: cache-qt
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/.qt
+          key: qt-macos-${{ env.QT_VERSION }}-clang_64-v1
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        if: steps.cache-qt.outputs.cache-hit != 'true'
+        run: |
+          pip install aqtinstall
+          python3 groundcontrol/tools/setup/install_qt.py install \
+            --version "${{ env.QT_VERSION }}" \
+            --host mac \
+            --target desktop \
+            --arch clang_64 \
+            --outdir "${RUNNER_TEMP}/.qt" \
+            --modules "${{ env.QT_MODULES }}"
+
+      - name: Set Qt Environment
+        run: |
+          QT_ROOT="${RUNNER_TEMP}/.qt/${{ env.QT_VERSION }}/macos"
+          echo "QT_ROOT_DIR=${QT_ROOT}" >> "$GITHUB_ENV"
+          echo "CMAKE_PREFIX_PATH=${QT_ROOT}" >> "$GITHUB_ENV"
+          echo "${QT_ROOT}/bin" >> "$GITHUB_PATH"
+
+      - name: Cache CPM dependencies
+        uses: actions/cache@v4
+        with:
+          path: groundcontrol/.cache/CPM
+          key: cpm-deps-${{ runner.os }}-${{ hashFiles('groundcontrol/cmake/modules/CPM.cmake', 'groundcontrol/CMakeLists.txt') }}
+          restore-keys: |
+            cpm-deps-${{ runner.os }}-
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -S groundcontrol \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_PREFIX_PATH="${{ env.QT_ROOT_DIR }}" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DQGC_BUILD_TESTING=OFF \
+            -DQGC_USE_CACHE=ON \
+            -DQGC_MACOS_SIGN_WITH_IDENTITY=OFF
+
+      - name: Compile QGroundControl
+        run: |
+          cmake --build build --parallel "$(sysctl -n hw.ncpu)"
