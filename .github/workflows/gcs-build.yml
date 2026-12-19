@@ -139,6 +139,9 @@ jobs:
         shell: bash
 
     steps:
+      - name: Enable Git long paths
+        run: git config --global core.longpaths true
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -146,7 +149,6 @@ jobs:
 
       - name: Configure Git for submodule checkout
         run: |
-          git config --global core.longpaths true
           git config --global url."https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "git@github.com:"
 
       - name: Update submodules
