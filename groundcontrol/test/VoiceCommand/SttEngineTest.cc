@@ -71,6 +71,127 @@ void SttEngineTest::_testEngineFactoryCreate()
     QVERIFY(voskEngine == nullptr);
 }
 
+void SttEngineTest::_testCTranslate2Model_data()
+{
+    QTest::addColumn<QString>("tokenizer");
+    QTest::newRow("tokenizer") << QStringLiteral("tokenizer.json");
+    QTest::newRow("vocabulary-json") << QStringLiteral("vocabulary.json");
+    QTest::newRow("vocabulary-text") << QStringLiteral("vocabulary.txt");
+}
+
+void SttEngineTest::_testCTranslate2Model()
+{
+    QFETCH(QString, tokenizer);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString modelId = QStringLiteral("faster-whisper-small");
+    const QDir model(root.filePath(modelId));
+    QVERIFY(QDir().mkpath(model.path()));
+    const QString path = QDir::toNativeSeparators(model.absolutePath());
+    const auto writeFile = [&model](const QString& name, const QByteArray& data) {
+        QFile file(model.filePath(name));
+        return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+    };
+
+    SttModelDescriptor desc;
+    QVERIFY(!SttEngineFactory::isCTranslate2ModelDirectory(path));
+    QVERIFY(writeFile(QStringLiteral("model.bin"), "weights"));
+    QVERIFY(writeFile(QStringLiteral("config.json"), "{}"));
+    QVERIFY(!SttModelResolver::inspectModelFileOrDir(path, desc));
+    QVERIFY(writeFile(tokenizer, {}));
+    QVERIFY(!SttModelResolver::inspectModelFileOrDir(path, desc));
+    QVERIFY(writeFile(tokenizer, "tokens"));
+
+    QVERIFY(SttEngineFactory::isCTranslate2ModelDirectory(path));
+    QCOMPARE(SttEngineFactory::inferEngineTypeFromPath(path), SttEngineType::CTranslate2);
+    QVERIFY(SttModelResolver::inspectModelFileOrDir(path, desc));
+    QCOMPARE(desc.engineType, SttEngineType::CTranslate2);
+
+    const auto models = SttModelResolver::discoverModels(QString(), QDir::toNativeSeparators(root.path()), true);
+    QCOMPARE(models.size(), 1);
+    QCOMPARE(models.first().id, modelId);
+    QCOMPARE(models.first().engineType, SttEngineType::CTranslate2);
+    QCOMPARE(models.first().absoluteFilePath, model.absolutePath());
+
+#if defined(QGC_ENABLE_STT_CT2) && QGC_ENABLE_STT_CT2
+    auto engine = SttEngineFactory::createForModelPath(path);
+    QVERIFY(engine != nullptr);
+    QCOMPARE(engine->engineType(), SttEngineType::CTranslate2);
+    QVERIFY(!engine->isLoaded());
+#else
+    expectLogMessage("VoiceCommand.SttEngineFactory", QtWarningMsg,
+                     QRegularExpression(QStringLiteral("CTranslate2 requires building with QGC_ENABLE_STT_CT2=ON")));
+    auto engine = SttEngineFactory::createForModelPath(path);
+    verifyExpectedLogMessage();
+    QVERIFY(engine == nullptr);
+#endif
+
+    QVERIFY(writeFile(QStringLiteral("config.json"), {}));
+    QVERIFY(!SttModelResolver::inspectModelFileOrDir(path, desc));
+    QVERIFY(writeFile(QStringLiteral("config.json"), "{}"));
+    QVERIFY(writeFile(QStringLiteral("model.bin"), {}));
+    QVERIFY(!SttModelResolver::inspectModelFileOrDir(path, desc));
+    QVERIFY(SttModelResolver::discoverModels(QString(), root.path(), true).isEmpty());
+}
+
+void SttEngineTest::_testAutomaticModelSelection()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    SttModelManager manager;
+    manager.setSearchOverride(root.path(), true);
+
+    const auto writeModelFile = [](const QString& path) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write("data") == 4;
+    };
+    const QDir ct2(root.filePath(QStringLiteral("faster-whisper-small")));
+    QVERIFY(QDir().mkpath(ct2.path()));
+    QVERIFY(writeModelFile(ct2.filePath(QStringLiteral("model.bin"))));
+    QVERIFY(writeModelFile(ct2.filePath(QStringLiteral("config.json"))));
+    QVERIFY(writeModelFile(ct2.filePath(QStringLiteral("tokenizer.json"))));
+    const QString ggml = root.filePath(QStringLiteral("ggml-base.bin"));
+    QVERIFY(writeModelFile(ggml));
+
+    manager.refreshModels();
+    QCOMPARE(manager.availableModels().size(), 2);
+    QVERIFY(manager.availableModels().first().startsWith(ct2.dirName()));
+#if defined(QGC_ENABLE_STT_CT2) && QGC_ENABLE_STT_CT2
+    const QString expected = ct2.absolutePath();
+#else
+    const QString expected = ggml;
+#endif
+    QCOMPARE(manager.currentResolvedConfig(1, false).modelPath, expected);
+    QCOMPARE(SttModelResolver::resolveConfig(1, QString(), false, QString(), root.path(), true).modelPath, expected);
+    manager.setSelectedModel(QStringLiteral("missing-model"));
+    QCOMPARE(manager.selectedModel(), QFileInfo(expected).fileName());
+    QVERIFY(manager.isModelAvailable());
+
+    // An explicit choice stays visible even if its backend is disabled.
+    manager.setSelectedModelIndex(0);
+    QCOMPARE(manager.selectedModel(), ct2.dirName());
+    QCOMPARE(manager.currentResolvedConfig(1, false).modelPath, ct2.absolutePath());
+    manager.setSelectedModelIndex(1);
+    QCOMPARE(manager.currentResolvedConfig(1, false).modelPath, ggml);
+
+    // Removing the selected file must not turn a disabled backend into the default.
+    QVERIFY(QFile::remove(ggml));
+    manager.refreshModels();
+    QCOMPARE(manager.availableModels().size(), 1);
+#if defined(QGC_ENABLE_STT_CT2) && QGC_ENABLE_STT_CT2
+    QCOMPARE(manager.selectedModel(), ct2.dirName());
+    QVERIFY(manager.isModelAvailable());
+#else
+    QCOMPARE(manager.selectedModelIndex(), -1);
+    QVERIFY(manager.selectedModel().isEmpty());
+    QVERIFY(!manager.isModelAvailable());
+    QVERIFY(manager.currentResolvedConfig(1, false).modelPath.isEmpty());
+    QVERIFY(writeModelFile(ggml));
+    manager.refreshModels();
+    QCOMPARE(manager.currentResolvedConfig(1, false).modelPath, ggml);
+#endif
+}
+
 void SttEngineTest::_testDynamicModelDiscovery()
 {
     QTemporaryDir tempRoot;
@@ -81,7 +202,7 @@ void SttEngineTest::_testDynamicModelDiscovery()
     QList<SttModelDescriptor> models = SttModelResolver::discoverModels(QString(), dir.absolutePath(), true);
     QVERIFY(models.isEmpty());
 
-    // 2. Drop a Whisper .bin file, an ONNX .onnx file, a Vosk model directory, and an invalid 0-byte file
+    // 2. Discover GGML, ONNX, Vosk and CTranslate2 models in the same directory.
     auto writeNonEmptyFile = [](const QString& path) {
         QFile f(path);
         if (!f.open(QIODevice::WriteOnly)) {
@@ -98,14 +219,25 @@ void SttEngineTest::_testDynamicModelDiscovery()
     QVERIFY(QDir().mkpath(dir.filePath(QStringLiteral("vosk-model-small-en-us-0.15/am"))));
     QVERIFY(writeNonEmptyFile(dir.filePath(QStringLiteral("vosk-model-small-en-us-0.15/am/final.mdl"))));
 
-    // Create an empty 0-byte .bin file and a unrelated .txt file — both should be ignored
+    const QDir ct2Dir(dir.filePath(QStringLiteral("faster-whisper-base")));
+    QVERIFY(QDir().mkpath(ct2Dir.path()));
+    QVERIFY(writeNonEmptyFile(ct2Dir.filePath(QStringLiteral("model.bin"))));
+    QVERIFY(writeNonEmptyFile(ct2Dir.filePath(QStringLiteral("config.json"))));
+    QVERIFY(writeNonEmptyFile(ct2Dir.filePath(QStringLiteral("tokenizer.json"))));
+
+    // Ignore an empty .bin file and an unrelated .txt file.
     QFile emptyBin(dir.filePath(QStringLiteral("empty-broken.bin")));
     QVERIFY(emptyBin.open(QIODevice::WriteOnly));
     emptyBin.close();
     QVERIFY(writeNonEmptyFile(dir.filePath(QStringLiteral("readme.txt"))));
 
     models = SttModelResolver::discoverModels(QString(), dir.absolutePath(), true);
-    QCOMPARE(models.size(), 4);
+    QCOMPARE(models.size(), 5);
+    SttModelDescriptor resolved;
+    QVERIFY(SttModelResolver::resolveModel(ct2Dir.dirName(), QStringLiteral("en"), resolved, QString(),
+                                           dir.absolutePath(), true));
+    QCOMPARE(resolved.absoluteFilePath, ct2Dir.absolutePath());
+    QCOMPARE(resolved.engineType, SttEngineType::CTranslate2);
 
     SttModelDescriptor tinyEn;
     QVERIFY(SttModelResolver::inspectModelFileOrDir(dir.filePath(QStringLiteral("ggml-tiny.en.bin")), tinyEn));

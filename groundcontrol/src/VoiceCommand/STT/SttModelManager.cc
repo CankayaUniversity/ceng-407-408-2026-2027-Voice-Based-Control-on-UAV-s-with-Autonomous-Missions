@@ -1,10 +1,10 @@
 #include "SttModelManager.h"
 
 #include <QtCore/QCoreApplication>
-#include <algorithm>
 
 #include "Fact.h"
 #include "QGCLoggingCategory.h"
+#include "SttEngineFactory.h"
 
 QGC_LOGGING_CATEGORY(SttModelManagerLog, "VoiceCommand.SttModelManager")
 
@@ -58,8 +58,7 @@ void SttModelManager::setSelectedModel(const QString& modelIdOrName)
         return;
     }
 
-    _selectedModelName = trimmed;
-    _updateSelectedModel();
+    _updateSelectedModel(trimmed);
 }
 
 int SttModelManager::selectedModelIndex() const
@@ -77,21 +76,15 @@ void SttModelManager::setSelectedModelIndex(int index)
 
 bool SttModelManager::isModelAvailable() const
 {
-    return !_discoveredModels.isEmpty();
+    return _modelAvailable;
 }
 
 void SttModelManager::refreshModels()
 {
-    const bool prevAvailable = isModelAvailable();
-
     _discoveredModels = SttModelResolver::discoverModels(QString(), _searchOverrideDir, _isolateSearchToOverride);
 
     emit availableModelsChanged();
-    _updateSelectedModel();
-
-    if (prevAvailable != isModelAvailable()) {
-        emit isModelAvailableChanged(isModelAvailable());
-    }
+    _updateSelectedModel(_selectedModelName);
 }
 
 SttConfig SttModelManager::currentResolvedConfig(int languageSettingIndex, bool useGpu) const
@@ -113,54 +106,22 @@ void SttModelManager::_onSelectedModelFactChanged()
         return;
     }
 
-    const QString newModel = _selectedModelFact->rawValue().toString().trimmed();
-    if (newModel != _selectedModelName) {
-        _selectedModelName = newModel;
-        _updateSelectedModel();
-    }
+    setSelectedModel(_selectedModelFact->rawValue().toString());
 }
 
-void SttModelManager::_updateSelectedModel()
+void SttModelManager::_updateSelectedModel(const QString& requestedModel)
 {
-    if (_discoveredModels.isEmpty()) {
-        const bool nameChanged = !_selectedModelName.isEmpty();
-        _selectedModelName.clear();
-
-        if (_selectedModelFact && !_selectedModelFact->rawValue().toString().isEmpty()) {
-            _selectedModelFact->setRawValue(QString());
-        }
-
-        if (_selectedModelIndex != -1) {
-            _selectedModelIndex = -1;
-            emit selectedModelIndexChanged(_selectedModelIndex);
-        }
-
-        if (nameChanged) {
-            emit selectedModelChanged(_selectedModelName);
-        }
-        return;
-    }
-
-    int matchedIdx = -1;
-    if (!_selectedModelName.isEmpty()) {
-        for (int i = 0; i < _discoveredModels.size(); ++i) {
-            const SttModelDescriptor& desc = _discoveredModels.at(i);
-            if (desc.id.compare(_selectedModelName, Qt::CaseInsensitive) == 0 ||
-                desc.displayName.compare(_selectedModelName, Qt::CaseInsensitive) == 0) {
-                matchedIdx = i;
-                break;
-            }
-        }
-    }
-
-    matchedIdx = std::max(matchedIdx, 0);
-
-    const QString resolvedId = _discoveredModels.at(matchedIdx).id;
+    const int matchedIdx = SttModelResolver::selectModelIndex(_discoveredModels, requestedModel);
+    const QString resolvedId = matchedIdx >= 0 ? _discoveredModels.at(matchedIdx).id : QString();
+    const bool available =
+        matchedIdx >= 0 && SttEngineFactory::isEngineAvailable(_discoveredModels.at(matchedIdx).engineType);
+    const bool availabilityChanged = (_modelAvailable != available);
     const bool nameChanged = (_selectedModelName != resolvedId);
     const bool indexChanged = (_selectedModelIndex != matchedIdx);
 
     _selectedModelName = resolvedId;
     _selectedModelIndex = matchedIdx;
+    _modelAvailable = available;
 
     if (_selectedModelFact && _selectedModelFact->rawValue().toString() != _selectedModelName) {
         _selectedModelFact->setRawValue(_selectedModelName);
@@ -171,5 +132,8 @@ void SttModelManager::_updateSelectedModel()
     }
     if (indexChanged) {
         emit selectedModelIndexChanged(_selectedModelIndex);
+    }
+    if (availabilityChanged) {
+        emit isModelAvailableChanged(available);
     }
 }

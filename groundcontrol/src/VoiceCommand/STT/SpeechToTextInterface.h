@@ -10,10 +10,11 @@
 /// Selected automatically by SttEngineFactory based on the model descriptor/path.
 enum class SttEngineType : uint8_t
 {
-    Whisper = 0,  ///< GGML whisper.cpp backend (.bin)
-    Onnx = 1,     ///< ONNX Runtime / Sherpa-ONNX backend (.onnx)
-    Vosk = 2,     ///< Kaldi / Vosk backend
-    Custom = 3    ///< Custom or mock test backend
+    Whisper = 0,     ///< GGML whisper.cpp backend (.bin)
+    Onnx = 1,        ///< ONNX Runtime / Sherpa-ONNX backend (.onnx)
+    Vosk = 2,        ///< Kaldi / Vosk backend
+    Custom = 3,      ///< Custom or mock test backend
+    CTranslate2 = 4  ///< Faster Whisper / CTranslate2 backend
 };
 
 /// \brief Configuration parameters for initializing and running an STT engine.

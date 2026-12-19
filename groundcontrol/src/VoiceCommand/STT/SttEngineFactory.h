@@ -12,8 +12,14 @@ class SttEngineFactory
 public:
     SttEngineFactory() = delete;
 
+    /// Returns true if the specified directory contains a CTranslate2 model.
+    static bool isCTranslate2ModelDirectory(const QString& directoryPath);
+
     /// Infers the required STT engine family from a model file path or directory.
     static SttEngineType inferEngineTypeFromPath(const QString& modelPath);
+
+    /// Whether this build can create the engine without probing or loading a model.
+    static bool isEngineAvailable(SttEngineType engineType);
 
     /// Creates a concrete SpeechToTextInterface instance for the specified engine type.
     static std::unique_ptr<SpeechToTextInterface> create(SttEngineType engineType);

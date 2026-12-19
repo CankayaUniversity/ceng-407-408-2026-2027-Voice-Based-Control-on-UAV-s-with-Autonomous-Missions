@@ -43,11 +43,11 @@ public:
     QString selectedModel() const;
     void setSelectedModel(const QString& modelIdOrName);
 
-    /// Index of the selected model in availableModels (-1 if no models found).
+    /// Index in availableModels, or -1 when no model is selected.
     int selectedModelIndex() const;
     void setSelectedModelIndex(int index);
 
-    /// True if at least one valid STT model is available on disk.
+    /// True if the selected model has an engine in this build.
     bool isModelAvailable() const;
 
     /// Re-scans the model directory cascade via SttModelResolver and updates selection/availability.
@@ -69,13 +69,14 @@ private slots:
     void _onSelectedModelFactChanged();
 
 private:
-    void _updateSelectedModel();
+    void _updateSelectedModel(const QString& requestedModel);
 
     QPointer<Fact> _selectedModelFact;
 
     QString _selectedModelName;
     QList<SttModelDescriptor> _discoveredModels;
     int _selectedModelIndex = -1;
+    bool _modelAvailable = false;
 
     QString _searchOverrideDir;
     bool _isolateSearchToOverride = false;
