@@ -2,17 +2,70 @@
 
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFileInfo>
+#include <QtCore/QSet>
+#include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 #include "QGCLoggingCategory.h"
+#include "WhisperHallucinationsData.h"
 #include "whisper.h"
 
 QGC_LOGGING_CATEGORY(WhisperEngineLog, "VoiceCommand.WhisperEngine")
 
 namespace {
+
+constexpr float kNoSpeechThreshold = 0.6f;
+
+QString normalizeHallucinationText(const QString& text, bool turkish)
+{
+    QString normalized = text.normalized(QString::NormalizationForm_C);
+    if (turkish) {
+        // Qt case-folding is locale-independent: I/ı and İ/i need Turkish-specific handling.
+        normalized.replace(QLatin1Char('I'), QChar(0x0131));
+        normalized.replace(QChar(0x0130), QLatin1Char('i'));
+    }
+    normalized = normalized.toCaseFolded();
+
+    QString words;
+    words.reserve(normalized.size());
+    for (const QChar character : normalized) {
+        words.append(character.isLetterOrNumber() ? character : QLatin1Char(' '));
+    }
+    return words.simplified();
+}
+
+template <std::size_t N>
+QSet<QString> suppressedPhrases(const std::array<WhisperHallucinations::Phrase, N>& phrases, bool turkish)
+{
+    QSet<QString> result;
+    for (const auto& phrase : phrases) {
+        if (phrase.suppress) {
+            result.insert(
+                normalizeHallucinationText(QString::fromUtf8(reinterpret_cast<const char*>(phrase.text)), turkish));
+        }
+    }
+    return result;
+}
+
+bool isHallucinationPhrase(const QString& text, const QString& language)
+{
+    const QString lang = language.trimmed().toLower();
+    if (lang != QLatin1String("en") && lang != QLatin1String("tr")) {
+        return false;
+    }
+
+    static const QSet<QString> english = suppressedPhrases(WhisperHallucinations::english, false);
+    static const QSet<QString> turkish = suppressedPhrases(WhisperHallucinations::turkish, true);
+    const bool isTurkish = lang == QLatin1String("tr");
+    // Only vetted whole segments are dropped, never a matching substring in a command.
+    return (isTurkish ? turkish : english).contains(normalizeHallucinationText(text, isTurkish));
+}
 
 void whisperQtLogCallback(enum ggml_log_level level, const char* text, void* userData)
 {
@@ -161,6 +214,36 @@ bool WhisperEngine::convertPcm16ToFloat(const QByteArray& pcm16kMono, std::vecto
     return true;
 }
 
+SttResult WhisperEngine::resultFromSegments(const std::vector<Segment>& segments, const QString& language)
+{
+    SttResult result;
+    double tokenProbSum = 0.0;
+    int tokenCount = 0;
+
+    for (const Segment& segment : segments) {
+        if (segment.text.trimmed().isEmpty() || segment.noSpeechProbability > kNoSpeechThreshold ||
+            isHallucinationPhrase(segment.text, language)) {
+            continue;
+        }
+
+        if (!result.text.isEmpty() && !segment.text.isEmpty() && !result.text.endsWith(QLatin1Char(' ')) &&
+            !segment.text.startsWith(QLatin1Char(' '))) {
+            result.text.append(QLatin1Char(' '));
+        }
+        result.text.append(segment.text);
+        tokenProbSum += segment.tokenProbabilitySum;
+        tokenCount += segment.tokenCount;
+    }
+
+    result.text = result.text.trimmed();
+    result.confidence = (tokenCount > 0) ? static_cast<float>(tokenProbSum / tokenCount) : 0.0f;
+    result.success = !result.text.isEmpty();
+    if (!result.success) {
+        result.errorMessage = QStringLiteral("Speech-to-text produced an empty transcript");
+    }
+    return result;
+}
+
 SttResult WhisperEngine::transcribe(const QByteArray& pcm16kMono)
 {
     SttResult result;
@@ -176,13 +259,18 @@ SttResult WhisperEngine::transcribe(const QByteArray& pcm16kMono)
         qCWarning(WhisperEngineLog) << "Invalid PCM input:" << result.errorMessage;
         return result;
     }
+    if (std::all_of(pcmf32.begin(), pcmf32.end(), [](float sample) { return sample == 0.0f; })) {
+        result.errorMessage = QStringLiteral("Speech-to-text received digital silence");
+        qCDebug(WhisperEngineLog) << result.errorMessage;
+        return result;
+    }
 
     whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     wparams.n_threads = _config.resolvedThreadCount();
     wparams.translate = false;
     wparams.no_context = true;
-    wparams.no_timestamps = true;
-    wparams.single_segment = true;
+    wparams.no_timestamps = false;
+    wparams.single_segment = false;
     wparams.print_special = false;
     wparams.print_progress = false;
     wparams.print_realtime = false;
@@ -190,6 +278,8 @@ SttResult WhisperEngine::transcribe(const QByteArray& pcm16kMono)
     wparams.suppress_blank = true;
     wparams.suppress_nst = true;
     wparams.temperature_inc = 0.0f;
+    wparams.entropy_thold = 2.4f;
+    wparams.no_speech_thold = kNoSpeechThreshold;
 
     const QString langTrimmed = _config.language.trimmed().toLower();
     const QByteArray langUtf8 = (langTrimmed.isEmpty() ? QStringLiteral("en") : langTrimmed).toUtf8();
@@ -208,48 +298,43 @@ SttResult WhisperEngine::transcribe(const QByteArray& pcm16kMono)
     timer.start();
 
     const int rc = whisper_full(_ctx, wparams, pcmf32.data(), static_cast<int>(pcmf32.size()));
-    result.inferenceTimeMs = timer.elapsed();
+    const qint64 inferenceTimeMs = timer.elapsed();
 
     if (rc != 0) {
+        result.inferenceTimeMs = inferenceTimeMs;
         result.errorMessage = QStringLiteral("whisper_full failed with error code %1").arg(rc);
         qCWarning(WhisperEngineLog) << result.errorMessage;
         return result;
     }
 
     const int segmentCount = whisper_full_n_segments(_ctx);
-    QString transcript;
-    double tokenProbSum = 0.0;
-    int tokenCount = 0;
+    std::vector<Segment> segments;
+    segments.reserve(segmentCount);
 
     for (int i = 0; i < segmentCount; ++i) {
+        Segment segment;
         const char* segText = whisper_full_get_segment_text(_ctx, i);
         if (segText != nullptr) {
-            const QString segStr = QString::fromUtf8(segText);
-            if (!transcript.isEmpty() && !segStr.isEmpty() && !transcript.endsWith(QLatin1Char(' ')) &&
-                !segStr.startsWith(QLatin1Char(' '))) {
-                transcript.append(QLatin1Char(' '));
-            }
-            transcript.append(segStr);
+            segment.text = QString::fromUtf8(segText);
         }
+        segment.noSpeechProbability = whisper_full_get_segment_no_speech_prob(_ctx, i);
 
         const int segTokens = whisper_full_n_tokens(_ctx, i);
         for (int t = 0; t < segTokens; ++t) {
-            tokenProbSum += static_cast<double>(whisper_full_get_token_p(_ctx, i, t));
-            ++tokenCount;
+            segment.tokenProbabilitySum += static_cast<double>(whisper_full_get_token_p(_ctx, i, t));
+            ++segment.tokenCount;
         }
+        segments.push_back(std::move(segment));
     }
 
-    result.text = transcript.trimmed();
-    result.confidence = (tokenCount > 0) ? static_cast<float>(tokenProbSum / tokenCount) : 0.0f;
+    result = resultFromSegments(segments, langTrimmed.isEmpty() ? QStringLiteral("en") : langTrimmed);
+    result.inferenceTimeMs = inferenceTimeMs;
 
-    if (result.text.isEmpty()) {
-        result.success = false;
-        result.errorMessage = QStringLiteral("Speech-to-text produced an empty transcript");
+    if (!result.success) {
         qCDebug(WhisperEngineLog) << result.errorMessage << "(inferenceTimeMs:" << result.inferenceTimeMs << ")";
         return result;
     }
 
-    result.success = true;
     qCDebug(WhisperEngineLog) << "Transcribed text:" << result.text << "Confidence:" << result.confidence
                               << "Time(ms):" << result.inferenceTimeMs;
     return result;
