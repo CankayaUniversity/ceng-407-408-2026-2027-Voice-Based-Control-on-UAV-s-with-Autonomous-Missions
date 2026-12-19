@@ -18,5 +18,11 @@ private slots:
     void _testSttModelManager();
     void _testPcm16ToFloatConversion();
     void _testWhisperEngineLifecycleAndErrorHandling();
+    void _testWhisperNoSpeechFiltering_data();
+    void _testWhisperNoSpeechFiltering();
+    void _testWhisperHallucinationFiltering_data();
+    void _testWhisperHallucinationFiltering();
+    void _testWhisperHallucinationDataset();
+    void _testWhisperSegmentConfidenceAndJoin();
     void _testWhisperTranscriptionIfModelAvailable();
 };

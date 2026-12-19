@@ -6,6 +6,7 @@
 #include <QtCore/QTemporaryDir>
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -15,6 +16,7 @@
 #include "STT/SttModelManager.h"
 #include "STT/SttModelResolver.h"
 #include "STT/WhisperEngine.h"
+#include "STT/WhisperHallucinationsData.h"
 
 void SttEngineTest::_testSttConfigResolvedThreadCount()
 {
@@ -488,6 +490,122 @@ void SttEngineTest::_testWhisperEngineLifecycleAndErrorHandling()
     QCOMPARE(engine.isLoaded(), false);
 }
 
+void SttEngineTest::_testWhisperNoSpeechFiltering_data()
+{
+    QTest::addColumn<float>("noSpeechProbability");
+    QTest::addColumn<bool>("accepted");
+
+    QTest::newRow("speech") << 0.1f << true;
+    QTest::newRow("below-threshold") << 0.59f << true;
+    QTest::newRow("at-threshold") << 0.6f << true;
+    QTest::newRow("above-threshold") << 0.61f << false;
+    QTest::newRow("certain-silence") << 1.0f << false;
+}
+
+void SttEngineTest::_testWhisperNoSpeechFiltering()
+{
+    QFETCH(float, noSpeechProbability);
+    QFETCH(bool, accepted);
+
+    const SttResult result =
+        WhisperEngine::resultFromSegments({{QStringLiteral("Arm the drone"), noSpeechProbability, 0.9, 1}});
+    QCOMPARE(result.success, accepted);
+    QCOMPARE(result.text, accepted ? QStringLiteral("Arm the drone") : QString());
+    QCOMPARE(result.confidence, accepted ? 0.9f : 0.0f);
+    QCOMPARE(result.errorMessage.isEmpty(), accepted);
+}
+
+void SttEngineTest::_testWhisperHallucinationFiltering_data()
+{
+    QTest::addColumn<QString>("language");
+    QTest::addColumn<QString>("text");
+    QTest::addColumn<bool>("accepted");
+
+    QTest::newRow("thanks") << QStringLiteral("en") << QStringLiteral(" Thanks for watching! ") << false;
+    QTest::newRow("thank-you") << QStringLiteral("en") << QStringLiteral("THANK YOU FOR WATCHING.") << false;
+    QTest::newRow("like-subscribe") << QStringLiteral("en") << QStringLiteral("Like and subscribe!") << false;
+    QTest::newRow("subtitles") << QStringLiteral("en") << QStringLiteral("Subtitles by the Amara.org community.")
+                               << false;
+    QTest::newRow("caption-credit") << QStringLiteral("en")
+                                    << QStringLiteral("Captioned by Cotter Captioning Services.") << false;
+    QTest::newRow("turkish-outro") << QStringLiteral("tr") << QStringLiteral("Bir sonraki videoda görüşürüz!") << false;
+    QTest::newRow("turkish-case") << QStringLiteral(" TR ")
+                                  << QStringLiteral("ABONE OLMAYI VE VİDEOYU BEĞENMEYİ UNUTMAYIN!") << false;
+    QTest::newRow("turkish-caption") << QStringLiteral("tr") << QStringLiteral("Çeviri ve altyazı M K.") << false;
+    QTest::newRow("ordinary-english-you") << QStringLiteral("en") << QStringLiteral("you") << true;
+    QTest::newRow("ordinary-english-the") << QStringLiteral("en") << QStringLiteral("the") << true;
+    QTest::newRow("ordinary-english-bye") << QStringLiteral("en") << QStringLiteral("bye") << true;
+    QTest::newRow("ordinary-turkish-abone-ol") << QStringLiteral("tr") << QStringLiteral("Abone ol.") << true;
+    QTest::newRow("ordinary-turkish-afiyet-olsun") << QStringLiteral("tr") << QStringLiteral("Afiyet olsun!") << true;
+    QTest::newRow("old-heuristic-not-in-dataset")
+        << QStringLiteral("en") << QStringLiteral("Please subscribe.") << true;
+    QTest::newRow("real-command") << QStringLiteral("en") << QStringLiteral("Arm, then return to launch") << true;
+    QTest::newRow("out-of-domain") << QStringLiteral("en") << QStringLiteral("Thanks for helping me today") << true;
+    QTest::newRow("phrase-inside-command")
+        << QStringLiteral("en") << QStringLiteral("Arm, then say thanks for watching") << true;
+    QTest::newRow("turkish-phrase-inside-command")
+        << QStringLiteral("tr") << QStringLiteral("İnişe geç, sonra bir sonraki videoda görüşürüz") << true;
+    QTest::newRow("english-in-turkish-mode") << QStringLiteral("tr") << QStringLiteral("Thanks for watching!") << true;
+    QTest::newRow("turkish-in-english-mode")
+        << QStringLiteral("en") << QStringLiteral("Bir sonraki videoda görüşürüz!") << true;
+    QTest::newRow("unsupported-language") << QStringLiteral("auto") << QStringLiteral("Thanks for watching!") << true;
+}
+
+void SttEngineTest::_testWhisperHallucinationFiltering()
+{
+    QFETCH(QString, language);
+    QFETCH(QString, text);
+    QFETCH(bool, accepted);
+
+    const SttResult result = WhisperEngine::resultFromSegments({{text, 0.1f, 0.8, 1}}, language);
+    QCOMPARE(result.success, accepted);
+    QCOMPARE(result.text, accepted ? text.trimmed() : QString());
+}
+
+void SttEngineTest::_testWhisperHallucinationDataset()
+{
+    QCOMPARE(WhisperHallucinations::english.size(), size_t(348));
+    QCOMPARE(WhisperHallucinations::turkish.size(), size_t(24));
+
+    const auto hasPhrase = [](const auto& entries, const QString& text, int count, bool suppress) {
+        return std::any_of(entries.begin(), entries.end(), [&](const auto& phrase) {
+            return QString::fromUtf8(reinterpret_cast<const char*>(phrase.text)) == text && phrase.count == count &&
+                   phrase.suppress == suppress;
+        });
+    };
+
+    QVERIFY(hasPhrase(WhisperHallucinations::english, QStringLiteral("thanks for watching"), 3, true));
+    QVERIFY(hasPhrase(WhisperHallucinations::english, QStringLiteral("you"), 3, false));
+    QVERIFY(hasPhrase(WhisperHallucinations::turkish, QStringLiteral("abone ol"), 2, false));
+    QVERIFY(hasPhrase(WhisperHallucinations::turkish, QStringLiteral("bir sonraki videoda görüşürüz"), 1, true));
+}
+
+void SttEngineTest::_testWhisperSegmentConfidenceAndJoin()
+{
+    const SttResult result =
+        WhisperEngine::resultFromSegments({{QStringLiteral("  "), 0.1f, 0.2, 1},
+                                           {QStringLiteral("Arm"), 0.1f, 1.2, 2},
+                                           {QStringLiteral(" Thanks for watching!"), 0.1f, 0.99, 1},
+                                           {QStringLiteral("Land"), 0.9f, 0.99, 1},
+                                           {QStringLiteral(" and return to launch"), 0.1f, 1.8, 2}});
+    QVERIFY(result.success);
+    QCOMPARE(result.text, QStringLiteral("Arm and return to launch"));
+    QCOMPARE(result.confidence, 0.75f);
+
+    const SttResult rejected = WhisperEngine::resultFromSegments(
+        {{QStringLiteral("Thanks for watching."), 0.1f, 0.9, 1}, {QStringLiteral("Land"), 0.9f, 0.9, 1}});
+    QVERIFY(!rejected.success);
+    QVERIFY(rejected.text.isEmpty());
+    QCOMPARE(rejected.confidence, 0.0f);
+    QVERIFY(!rejected.errorMessage.isEmpty());
+
+    const SttResult turkish = WhisperEngine::resultFromSegments(
+        {{QStringLiteral("Bir sonraki videoda görüşürüz!"), 0.1f, 0.9, 1}, {QStringLiteral("İnişe geç"), 0.1f, 1.6, 2}},
+        QStringLiteral("tr"));
+    QCOMPARE(turkish.text, QStringLiteral("İnişe geç"));
+    QCOMPARE(turkish.confidence, 0.8f);
+}
+
 void SttEngineTest::_testWhisperTranscriptionIfModelAvailable()
 {
     const QString envModelDir = qEnvironmentVariable("QGC_STT_MODEL_DIR");
@@ -532,7 +650,9 @@ void SttEngineTest::_testWhisperTranscriptionIfModelAvailable()
     // 1 second of 16kHz Int16 silence
     const QByteArray silencePcm(32000, '\0');
     const SttResult res = engine.transcribe(silencePcm);
-    QVERIFY(res.inferenceTimeMs >= 0);
+    QVERIFY(!res.success);
+    QVERIFY(res.text.isEmpty());
+    QVERIFY(res.errorMessage.contains(QStringLiteral("digital silence")));
 
     engine.unload();
     QCOMPARE(engine.isLoaded(), false);
