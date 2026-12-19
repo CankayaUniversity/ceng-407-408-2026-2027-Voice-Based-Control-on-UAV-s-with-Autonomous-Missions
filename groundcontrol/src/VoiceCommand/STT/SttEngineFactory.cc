@@ -6,6 +6,10 @@
 #include "QGCLoggingCategory.h"
 #include "WhisperEngine.h"
 
+#if defined(QGC_ENABLE_STT_CT2) && QGC_ENABLE_STT_CT2
+#include "FasterWhisperEngine.h"
+#endif
+
 #ifdef QGC_ENABLE_STT_ONNX
 #include "OnnxSttEngine.h"
 #endif
@@ -14,32 +18,25 @@ QGC_LOGGING_CATEGORY(SttEngineFactoryLog, "VoiceCommand.SttEngineFactory")
 
 bool SttEngineFactory::isCTranslate2ModelDirectory(const QString& directoryPath)
 {
-    if (directoryPath.trimmed().isEmpty())
+    const QString path = QDir::fromNativeSeparators(directoryPath.trimmed());
+    if (path.isEmpty()) {
         return false;
+    }
 
-    const QDir dir(directoryPath);
-
-    if (!dir.exists())
-        return false;
-
+    const QDir dir(path);
     const auto isValidFile = [&dir](const QString& fileName) {
         const QFileInfo fileInfo(dir.filePath(fileName));
         return fileInfo.isFile() && fileInfo.isReadable() && fileInfo.size() > 0;
     };
-    const bool hasModel = isValidFile(QStringLiteral("model.bin"));
 
-    const bool hasConfig = isValidFile(QStringLiteral("config.json"));
-
-    const bool hasTokenizer = isValidFile(QStringLiteral("tokenizer.json")) ||
-                              isValidFile(QStringLiteral("vocabulary.json")) ||
-                              isValidFile(QStringLiteral("vocabulary.txt"));
-
-    return hasModel && hasConfig && hasTokenizer;
+    return isValidFile(QStringLiteral("model.bin")) && isValidFile(QStringLiteral("config.json")) &&
+           (isValidFile(QStringLiteral("tokenizer.json")) || isValidFile(QStringLiteral("vocabulary.json")) ||
+            isValidFile(QStringLiteral("vocabulary.txt")));
 }
 
 SttEngineType SttEngineFactory::inferEngineTypeFromPath(const QString& modelPath)
 {
-    const QString trimmed = modelPath.trimmed();
+    const QString trimmed = QDir::fromNativeSeparators(modelPath.trimmed());
     if (trimmed.isEmpty()) {
         return SttEngineType::Whisper;
     }
@@ -48,8 +45,9 @@ SttEngineType SttEngineFactory::inferEngineTypeFromPath(const QString& modelPath
     const QString fileName = info.fileName().toLower();
     const QString suffix = info.suffix().toLower();
 
-    if (info.isDir() && isCTranslate2ModelDirectory(info.absoluteFilePath()))
+    if (info.isDir() && isCTranslate2ModelDirectory(info.absoluteFilePath())) {
         return SttEngineType::CTranslate2;
+    }
 
     if (suffix == QStringLiteral("onnx") || fileName.contains(QStringLiteral("onnx"))) {
         return SttEngineType::Onnx;
@@ -88,8 +86,13 @@ std::unique_ptr<SpeechToTextInterface> SttEngineFactory::create(SttEngineType en
             return nullptr;
 #endif
         case SttEngineType::CTranslate2:
-            qCWarning(SttEngineFactoryLog) << "Requested STT engine type CTranslate2 is not yet implemented.";
+#if defined(QGC_ENABLE_STT_CT2) && QGC_ENABLE_STT_CT2
+            return std::make_unique<FasterWhisperEngine>();
+#else
+            qCWarning(SttEngineFactoryLog)
+                << "Requested STT engine type CTranslate2 requires building with QGC_ENABLE_STT_CT2=ON.";
             return nullptr;
+#endif
 
         case SttEngineType::Vosk:
         case SttEngineType::Custom:

@@ -10,6 +10,8 @@ private slots:
     void _testSttConfigResolvedThreadCount();
     void _testEngineFactoryInferType();
     void _testEngineFactoryCreate();
+    void _testCTranslate2Model_data();
+    void _testCTranslate2Model();
     void _testDynamicModelDiscovery();
     void _testModelResolverFiveStageCascade();
     void _testResolveConfigTurkishUpgrade();

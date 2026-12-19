@@ -137,6 +137,7 @@ bool SttModelResolver::inspectModelFileOrDir(const QString& path, SttModelDescri
     const QString lowerName = fileName.toLower();
     const QString suffix = info.suffix().toLower();
 
+    const SttEngineType engineType = SttEngineFactory::inferEngineTypeFromPath(info.absoluteFilePath());
     if (info.isFile()) {
         if (suffix != QStringLiteral("bin") && suffix != QStringLiteral("gguf") && suffix != QStringLiteral("onnx")) {
             return false;
@@ -153,16 +154,13 @@ bool SttModelResolver::inspectModelFileOrDir(const QString& path, SttModelDescri
         const bool isOnnxBundle = dir.exists(QStringLiteral("tokens.txt")) ||
                                   dir.exists(QStringLiteral("manifest.json")) ||
                                   dir.exists(QStringLiteral("stt_manifest.json"));
-        const bool isCTranslate2Dir = SttEngineFactory::isCTranslate2ModelDirectory(info.absoluteFilePath());
-
-        if (!isVoskDir && !isOnnxBundle && !isCTranslate2Dir)
+        if (!isVoskDir && !isOnnxBundle && engineType != SttEngineType::CTranslate2) {
             return false;
-
+        }
     } else {
         return false;
     }
 
-    const SttEngineType engineType = SttEngineFactory::inferEngineTypeFromPath(info.absoluteFilePath());
     outDescriptor.id = fileName;
     outDescriptor.absoluteFilePath = info.absoluteFilePath();
     outDescriptor.engineType = engineType;
