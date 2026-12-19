@@ -72,12 +72,18 @@ void VoiceCommandInterfaceTest::_testFactory()
     for (const QString& text :
          {QStringLiteral("arm"), QStringLiteral("disarm"), QStringLiteral("take off"), QStringLiteral("land"),
           QStringLiteral("hold"), QStringLiteral("rtl"), QStringLiteral("change altitude to 10 meters"),
-          QStringLiteral("turn to 90 degrees"), QStringLiteral("move forward 5 meters")}) {
+          QStringLiteral("turn to 90 degrees"), QStringLiteral("move forward 5 meters"),
+          QStringLiteral("go to waypoint 2"), QStringLiteral("orbit"), QStringLiteral("orbit waypoint 2")}) {
         const auto parsed = parser.parse(text);
         QVERIFY2(parsed.success, qPrintable(text));
         QCOMPARE(parsed.intents.size(), 1);
         QVERIFY2(makeVoiceCommand(parsed.intents.first()) != nullptr, qPrintable(text));
     }
+
+    QVERIFY(!makeVoiceCommand(makeIntent(VoiceCommandAction::GotoWaypoint)));
+    QVERIFY(!makeVoiceCommand(makeIntent(VoiceCommandAction::GotoWaypoint, {{VoiceCommandParam::waypointNumber(), 1.5}})));
+    QVERIFY(!makeVoiceCommand(makeIntent(VoiceCommandAction::Orbit, {{VoiceCommandParam::distance(), 0.5}})));
+    QVERIFY(!makeVoiceCommand(makeIntent(VoiceCommandAction::Orbit, {{VoiceCommandParam::speed(), 5}})));
 
     MissionIntent invalid;
     invalid.action = VoiceCommandAction::Move;

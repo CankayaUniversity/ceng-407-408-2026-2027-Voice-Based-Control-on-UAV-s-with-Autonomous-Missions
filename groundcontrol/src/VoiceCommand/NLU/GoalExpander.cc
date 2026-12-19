@@ -108,6 +108,9 @@ QString formatOrbitSummary(const MissionIntent& intent)
     const std::optional<double> speed = finitePositiveParam(intent.parameters, VoiceCommandParam::speed());
 
     QString summary = QStringLiteral("Orbit");
+    if (intent.parameters.contains(VoiceCommandParam::waypointNumber())) {
+        summary += QStringLiteral(" waypoint %1").arg(intent.parameters.value(VoiceCommandParam::waypointNumber()).toInt());
+    }
 
     if (altitude.has_value()) {
         summary += QStringLiteral(" at %1 m").arg(formatNumber(*altitude));
@@ -130,6 +133,9 @@ QString formatGotoWaypointSummary(const MissionIntent& intent)
     const std::optional<double> speed = finitePositiveParam(intent.parameters, VoiceCommandParam::speed());
 
     QString summary = QStringLiteral("Go to waypoint");
+    if (intent.parameters.contains(VoiceCommandParam::waypointNumber())) {
+        summary += QStringLiteral(" %1").arg(intent.parameters.value(VoiceCommandParam::waypointNumber()).toInt());
+    }
 
     if (altitude.has_value()) {
         summary += QStringLiteral(" at %1 m").arg(formatNumber(*altitude));
