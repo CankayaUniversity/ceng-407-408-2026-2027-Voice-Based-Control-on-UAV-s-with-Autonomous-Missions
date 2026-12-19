@@ -169,6 +169,12 @@ jobs:
         run: |
           python groundcontrol/tools/setup/install_dependencies --platform windows
 
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ runner.os }}-ccache-${{ github.workflow }}
+          max-size: 3G
+
       - name: Restore Qt Cache
         id: cache-qt
         uses: actions/cache@v4
@@ -198,7 +204,7 @@ jobs:
       - name: Cache CPM dependencies
         uses: actions/cache@v4
         with:
-          path: groundcontrol/.cache/CPM
+          path: ${{ runner.temp }}/cpm
           key: cpm-deps-${{ runner.os }}-${{ hashFiles('groundcontrol/cmake/modules/CPM.cmake', 'groundcontrol/CMakeLists.txt') }}
           restore-keys: |
             cpm-deps-${{ runner.os }}-
@@ -209,6 +215,9 @@ jobs:
             -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_PREFIX_PATH="${{ env.QT_ROOT_DIR }}" \
+            -DCPM_SOURCE_CACHE="${RUNNER_TEMP}/cpm" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DQGC_BUILD_TESTING=OFF \
             -DQGC_USE_CACHE=ON
 
