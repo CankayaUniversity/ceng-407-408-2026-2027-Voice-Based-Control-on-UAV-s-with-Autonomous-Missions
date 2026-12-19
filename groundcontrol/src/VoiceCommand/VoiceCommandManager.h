@@ -3,30 +3,30 @@
 #include <QtCore/QByteArray>
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QObject>
-#include <QtCore/QPointer>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
-#include <QtCore/QThread>
-#include <QtCore/QTimer>
 #include <QtMultimedia/QAudioFormat>
 #include <QtQmlIntegration/QtQmlIntegration>
 
-#include "NLU/DeterministicMatcher.h"
+#include "ConfirmationQueue.h"
 #include "NLU/IntentParserInterface.h"
+#include "NLU/NluModelManager.h"
 #include "STT/SpeechToTextInterface.h"
 #include "STT/SttModelManager.h"
 
 class Fact;
 class AudioCapture;
 class AudioDeviceManager;
+class NluService;
+class PttShortcutHandler;
+class SttService;
+class VoiceCommandExecutor;
 class VoiceCommandManagerTest;
-
-class VoiceCommandWorker;
 class VoiceCommandQueueRunner;
+class VoiceCommandSettings;
 
-/// \brief VoiceCommandManager is the central coordinator for voice command capture,
-/// PTT lifecycle, background STT worker orchestration, session state machine,
-/// and readiness gating.
+/// \brief VoiceCommandManager is the thin pipeline orchestrator and QML facade coordinating
+/// PTT input, audio capture, STT, NLU, operator confirmation, and command execution.
 class VoiceCommandManager : public QObject
 {
     Q_OBJECT
@@ -59,6 +59,9 @@ public:
     Q_PROPERTY(SessionState sessionState READ sessionState NOTIFY sessionStateChanged)
     Q_PROPERTY(QString sessionStateString READ sessionStateString NOTIFY sessionStateChanged)
     Q_PROPERTY(SttModelManager* sttModelManager READ sttModelManager CONSTANT)
+    Q_PROPERTY(NluModelManager* nluModelManager READ nluModelManager CONSTANT)
+    Q_PROPERTY(QString activeNluBackend READ activeNluBackend NOTIFY nluStatusChanged)
+    Q_PROPERTY(QString nluStatusWarning READ nluStatusWarning NOTIFY nluStatusChanged)
     Q_PROPERTY(bool isRecording READ isRecording NOTIFY isRecordingChanged)
     Q_PROPERTY(QString pushToTalkKey READ pushToTalkKey WRITE setPushToTalkKey NOTIFY pushToTalkKeyChanged)
     Q_PROPERTY(bool isMicrophoneActive READ isMicrophoneActive NOTIFY microphoneActiveChanged)
@@ -66,6 +69,7 @@ public:
     Q_PROPERTY(bool isSttModelAvailable READ isSttModelAvailable NOTIFY sttModelAvailableChanged)
     Q_PROPERTY(bool isReady READ isReady NOTIFY readyChanged)
     Q_PROPERTY(bool isSttModelLoaded READ isSttModelLoaded NOTIFY modelLoadedChanged)
+    Q_PROPERTY(bool isNluModelLoaded READ isNluModelLoaded NOTIFY nluModelLoadedChanged)
     Q_PROPERTY(bool isRecognitionTestActive READ isRecognitionTestActive NOTIFY recognitionTestActiveChanged)
     Q_PROPERTY(QString recognitionTestTranscript READ recognitionTestTranscript NOTIFY recognitionTestResultChanged)
     Q_PROPERTY(QString recognitionTestError READ recognitionTestError NOTIFY recognitionTestResultChanged)
@@ -81,15 +85,22 @@ public:
     Q_PROPERTY(bool canClearExecutionSteps READ canClearExecutionSteps NOTIFY canClearExecutionStepsChanged)
 
     explicit VoiceCommandManager(AudioCapture* capture = nullptr, AudioDeviceManager* deviceManager = nullptr,
-                                 SttModelManager* modelManager = nullptr, QObject* parent = nullptr);
+                                 SttModelManager* modelManager = nullptr, QObject* parent = nullptr,
+                                 NluModelManager* nluModelManager = nullptr);
     ~VoiceCommandManager() override;
 
     static VoiceCommandManager* instance();
 
+    void initFromSettings(VoiceCommandSettings* settings);
     void init(Fact* pushToTalkKeyFact = nullptr, Fact* sttSelectedModelFact = nullptr, Fact* sttLanguageFact = nullptr,
-              Fact* sttUseGpuFact = nullptr, Fact* sttIdleUnloadTimeoutFact = nullptr);
+              Fact* sttUseGpuFact = nullptr, Fact* sttIdleUnloadTimeoutFact = nullptr,
+              Fact* nluSelectedModelFact = nullptr, Fact* nluIdleUnloadTimeoutFact = nullptr,
+              Fact* nluUseGpuFact = nullptr, Fact* nluConfidenceThresholdFact = nullptr);
 
-    SttModelManager* sttModelManager() const { return _modelManager; }
+    SttModelManager* sttModelManager() const;
+    NluModelManager* nluModelManager() const;
+    QString activeNluBackend() const;
+    QString nluStatusWarning() const;
 
     SessionState sessionState() const { return _sessionState; }
 
@@ -114,21 +125,30 @@ public:
     /// True if STT model is currently loaded in memory.
     bool isSttModelLoaded() const;
 
+    /// True if NLU model is currently loaded in memory.
+    bool isNluModelLoaded() const;
+
     /// Dependency injection seam for STT engine testing with mock backends.
     void setSttEngine(SpeechToTextInterface* engine, bool takeOwnership = false);
     SpeechToTextInterface* sttEngine() const;
 
-    /// Inject a non-owning parser for tests; caller keeps it alive until reset to nullptr.
-    void setIntentParser(IntentParserInterface* parser);
+    /// Dependency injection seam for NLU parser testing (ownership optional, default non-owning).
+    void setIntentParser(IntentParserInterface* parser, bool takeOwnership = false);
+    IntentParserInterface* intentParser() const;
 
     /// Configurable idle timeout for unloading STT models from memory (ms).
     void setIdleUnloadTimeout(int timeoutMs);
-
-    int idleUnloadTimeout() const { return _idleUnloadTimeoutMs; }
+    int idleUnloadTimeout() const;
 
     void setKeepModelInMemory(bool keepInMemory);
+    bool keepModelInMemory() const;
 
-    bool keepModelInMemory() const { return _keepModelInMemory; }
+    /// Configurable idle timeout for unloading NLU models from memory (ms).
+    void setNluIdleUnloadTimeout(int timeoutMs);
+    int nluIdleUnloadTimeout() const;
+
+    void setKeepNluModelInMemory(bool keepInMemory);
+    bool keepNluModelInMemory() const;
 
     /// Starts audio recording for a voice command.
     Q_INVOKABLE bool startRecording();
@@ -148,7 +168,7 @@ public:
 
     QString recognitionTestIntent() const { return _recognitionTestIntent; }
 
-    const QList<MissionIntent>& pendingIntents() const { return _pendingIntents; }
+    const QList<MissionIntent>& pendingIntents() const { return _confirmationQueue->intents(); }
 
     QVariantList pendingIntentsVariant() const;
 
@@ -156,11 +176,11 @@ public:
 
     int activePendingIntentCount() const;
 
-    QString pendingTranscript() const { return _pendingTranscript; }
+    QString pendingTranscript() const { return _confirmationQueue->transcript(); }
 
     bool hasPendingConfirmation() const
     {
-        return _sessionState == SessionState::Confirming && !_pendingIntents.isEmpty();
+        return _sessionState == SessionState::Confirming && !_confirmationQueue->isEmpty();
     }
 
     /// Toggles whether the pending command step at index is included when approved.
@@ -177,13 +197,13 @@ public:
     QVariantList executionStepsVariant() const;
 
     /// True if at least one execution step is currently retained in the tracker list.
-    bool hasExecutionSteps() const { return !_executionSteps.isEmpty(); }
+    bool hasExecutionSteps() const;
 
     /// True while a voice command sequence is actively executing.
     bool isExecuting() const;
 
     /// True when the execution step list is non-empty and no voice command is actively executing.
-    bool canClearExecutionSteps() const { return !isExecuting() && !_executionSteps.isEmpty(); }
+    bool canClearExecutionSteps() const;
 
     /// Clears all items from the execution tracker list if no voice command is actively executing.
     Q_INVOKABLE bool clearExecutionSteps();
@@ -200,6 +220,8 @@ signals:
     void sttModelAvailableChanged(bool available);
     void readyChanged(bool ready);
     void modelLoadedChanged(bool loaded);
+    void nluModelLoadedChanged(bool loaded);
+    void nluStatusChanged();
     void recognitionTestActiveChanged(bool active);
     void recognitionTestResultChanged();
     void pendingIntentsChanged();
@@ -230,78 +252,42 @@ signals:
     /// Emitted if recording hits the memory safety ceiling (60s).
     void recordingSafetyLimitReached(const QByteArray& pcmData, const QAudioFormat& format);
 
-    // Internal worker communication signals
-    void _requestInitializeModel(const SttConfig& config);
-    void _requestUnloadModel();
-    void _requestTranscribeAudio(const QByteArray& pcmData, const SttConfig& config);
-
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private slots:
-    void _onFactValueChanged();
-    void _onSttFactValueChanged();
     void _onRecordingFinished(const QByteArray& recordedPcmData, const QAudioFormat& format);
     void _onRecordingSafetyLimitReached(const QByteArray& recordedPcmData, const QAudioFormat& format);
     void _onMicrophoneActiveChanged(bool active);
     void _onSttModelAvailableChanged(bool available);
     void _onCaptureStateChanged();
-
     void _onModelInitialized(bool success);
-    void _onModelUnloaded();
     void _onTranscriptionFinished(const SttResult& result);
-    void _onIdleTimeout();
+    void _onIntentParsingFinished(const IntentParseResult& result);
 
 private:
     void _setSessionState(SessionState newState);
-    bool _matchesPttKey(int key, const QString& text) const;
-    static bool _isTextInputFocused();
-    SttConfig _currentResolvedConfig() const;
     VehicleStateSnapshot _vehicleStateSnapshot() const;
-    void _prewarmModel();
-    void _finishRecognitionTest(const QString& transcript, const QString& error);
-    void _clearPendingConfirmation();
+    void _startSequentialPrewarm();
+    void _prewarmNluModel();
+    void _finishRecognitionTest(const QString& transcript, const QString& error,
+                                const QString& intentSummary = QString());
 
     AudioCapture* _audioCapture = nullptr;
     AudioDeviceManager* _deviceManager = nullptr;
-    SttModelManager* _modelManager = nullptr;
-    QPointer<Fact> _pushToTalkKeyFact;
-    QPointer<Fact> _sttLanguageFact;
-    QPointer<Fact> _sttUseGpuFact;
-    QPointer<Fact> _sttIdleUnloadTimeoutFact;
 
     SessionState _sessionState = SessionState::Idle;
-    QThread _workerThread;
-    VoiceCommandWorker* _worker = nullptr;
-    DeterministicMatcher _defaultIntentParser;
-    IntentParserInterface* _injectedIntentParser = nullptr;
-    QTimer* _idleUnloadTimer = nullptr;
+    PttShortcutHandler* _pttHandler = nullptr;
+    SttService* _sttService = nullptr;
+    NluService* _nluService = nullptr;
+    ConfirmationQueue* _confirmationQueue = nullptr;
+    VoiceCommandExecutor* _executor = nullptr;
     VoiceCommandQueueRunner* _queueRunner = nullptr;
-    quint64 _approvalGeneration = 0;
-    int _idleUnloadTimeoutMs = 300000;
-    bool _keepModelInMemory = false;
-    bool _isModelLoaded = false;
 
-    QString _pushToTalkKey = QStringLiteral("P");
-    bool _isKeyPressed = false;
-    bool _isEventFilterInstalled = false;
+    bool _pendingNluPrewarmAfterStt = false;
     bool _vehicleCheckEnabled = true;
-    bool _sttModelCheckEnabled = true;
     bool _isRecognitionTestActive = false;
     QString _recognitionTestTranscript;
     QString _recognitionTestError;
     QString _recognitionTestIntent;
-
-    struct ExecutionStepItem
-    {
-        QString displaySummary;
-        int targetVehicleId = -1;
-        ExecutionStepStatus status = ExecutionStepStatus::StepPending;
-        QString failureReason;
-    };
-
-    QList<MissionIntent> _pendingIntents;
-    QList<bool> _pendingIntentEnabled;
-    QString _pendingTranscript;
-    QList<ExecutionStepItem> _executionSteps;
 };

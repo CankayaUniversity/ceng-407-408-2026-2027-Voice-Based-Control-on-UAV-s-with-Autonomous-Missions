@@ -92,6 +92,50 @@
             "default": true,
             "label": "GPU Acceleration",
             "keywords": "voice,stt,gpu,acceleration,hardware"
+        },
+        {
+            "name": "nluSelectedModel",
+            "shortDesc": "Selected local natural language understanding model.",
+            "longDesc": "Name or identifier of the selected local NLU model discovered in models/nlu/ (or built-in DeterministicMatcher). The compatible parser backend is resolved automatically.",
+            "type": "string",
+            "default": "deterministic",
+            "label": "NLU Model",
+            "keywords": "voice,nlu,intent,model,onnx,gliner,ctranslate2,llama,gguf,deterministic"
+        },
+        {
+            "name": "nluIdleUnloadTimeout",
+            "shortDesc": "Idle duration before unloading the NLU model from memory.",
+            "longDesc": "Automatically releases NLU model memory when voice control is inactive. Set to Always Keep Loaded to prevent unloading.",
+            "type": "uint32",
+            "enumStrings": "Always Keep Loaded,1 min,3 min,5 min,10 min",
+            "enumValues": "0,60,180,300,600",
+            "default": 300,
+            "units": "s",
+            "label": "Model Memory Timeout",
+            "keywords": "voice,nlu,memory,idle,unload,timeout"
+        },
+        {
+            "name": "nluUseGpu",
+            "shortDesc": "Enable GPU acceleration for intent parsing if available.",
+            "longDesc": "Uses GPU hardware acceleration for NLU inference when supported, automatically falling back to CPU if unavailable.",
+            "type": "bool",
+            "default": true,
+            "label": "GPU Acceleration",
+            "keywords": "voice,nlu,gpu,acceleration,hardware"
+        },
+        {
+            "name": "nluConfidenceThreshold",
+            "shortDesc": "Minimum confidence threshold for accepting parsed voice commands.",
+            "longDesc": "Rejects parsed intents whose confidence score falls below this threshold to prevent ambiguous or out-of-domain commands.",
+            "type": "double",
+            "default": 0.5,
+            "min": 0.0,
+            "max": 1.0,
+            "userMin": 0.0,
+            "userMax": 1.0,
+            "decimalPlaces": 2,
+            "label": "Confidence Threshold",
+            "keywords": "voice,nlu,confidence,threshold,safety"
         }
     ]
 }

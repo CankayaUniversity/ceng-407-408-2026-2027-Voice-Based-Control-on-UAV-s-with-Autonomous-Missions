@@ -1,10 +1,10 @@
-#include "VoiceCommandWorker.h"
+#include "SttWorker.h"
 
 #include "STT/SttEngineFactory.h"
 
-VoiceCommandWorker::VoiceCommandWorker(QObject* parent) : QObject(parent) {}
+SttWorker::SttWorker(QObject* parent) : QObject(parent) {}
 
-VoiceCommandWorker::~VoiceCommandWorker()
+SttWorker::~SttWorker()
 {
     if (_ownsEngine && _engine) {
         delete _engine;
@@ -12,7 +12,7 @@ VoiceCommandWorker::~VoiceCommandWorker()
     }
 }
 
-void VoiceCommandWorker::setEngine(SpeechToTextInterface* engine, bool takeOwnership)
+void SttWorker::setEngine(SpeechToTextInterface* engine, bool takeOwnership)
 {
     if (_ownsEngine && _engine && _engine != engine) {
         delete _engine;
@@ -21,13 +21,18 @@ void VoiceCommandWorker::setEngine(SpeechToTextInterface* engine, bool takeOwner
     _ownsEngine = takeOwnership;
 }
 
-void VoiceCommandWorker::initializeModel(const SttConfig& config)
+void SttWorker::_ensureEngineForConfig(const SttConfig& config)
 {
     const SttEngineType expectedType = SttEngineFactory::inferEngineTypeFromPath(config.modelPath);
     if (!_engine ||
         (_ownsEngine && _engine->engineType() != SttEngineType::Custom && _engine->engineType() != expectedType)) {
         setEngine(SttEngineFactory::create(expectedType).release(), true);
     }
+}
+
+void SttWorker::initializeModel(const SttConfig& config)
+{
+    _ensureEngineForConfig(config);
     if (!_engine) {
         emit modelInitialized(false);
         return;
@@ -37,7 +42,7 @@ void VoiceCommandWorker::initializeModel(const SttConfig& config)
     emit modelInitialized(ok);
 }
 
-void VoiceCommandWorker::unloadModel()
+void SttWorker::unloadModel()
 {
     if (_engine) {
         _engine->unload();
@@ -46,13 +51,9 @@ void VoiceCommandWorker::unloadModel()
     emit modelUnloaded();
 }
 
-void VoiceCommandWorker::transcribeAudio(const QByteArray& pcmData, const SttConfig& config)
+void SttWorker::transcribeAudio(const QByteArray& pcmData, const SttConfig& config)
 {
-    const SttEngineType expectedType = SttEngineFactory::inferEngineTypeFromPath(config.modelPath);
-    if (!_engine ||
-        (_ownsEngine && _engine->engineType() != SttEngineType::Custom && _engine->engineType() != expectedType)) {
-        setEngine(SttEngineFactory::create(expectedType).release(), true);
-    }
+    _ensureEngineForConfig(config);
     if (!_engine) {
         SttResult err;
         err.success = false;

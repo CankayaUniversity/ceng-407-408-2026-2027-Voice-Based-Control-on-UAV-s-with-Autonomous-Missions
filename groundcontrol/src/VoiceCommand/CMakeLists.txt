@@ -33,8 +33,27 @@ target_sources(${CMAKE_PROJECT_NAME}
         Commands/VoiceCommandInterface.h
         NLU/DeterministicMatcher.cc
         NLU/DeterministicMatcher.h
+        NLU/GoalExpander.cc
+        NLU/GoalExpander.h
+        NLU/IntentParserFactory.cc
+        NLU/IntentParserFactory.h
         NLU/IntentParserInterface.h
+        NLU/NluModelManager.cc
+        NLU/NluModelManager.h
+        NLU/NluModelResolver.cc
+        NLU/NluModelResolver.h
+        NLU/NluService.cc
+        NLU/NluService.h
+        NLU/NluWorker.cc
+        NLU/NluWorker.h
+        ConfirmationQueue.cc
+        ConfirmationQueue.h
+        Execution/VoiceCommandExecutor.cc
+        Execution/VoiceCommandExecutor.h
+        MissionIntent.cc
         MissionIntent.h
+        PttShortcutHandler.cc
+        PttShortcutHandler.h
         STT/SpeechToTextInterface.h
         STT/SttEngineFactory.cc
         STT/SttEngineFactory.h
@@ -42,13 +61,15 @@ target_sources(${CMAKE_PROJECT_NAME}
         STT/SttModelManager.h
         STT/SttModelResolver.cc
         STT/SttModelResolver.h
+        STT/SttService.cc
+        STT/SttService.h
+        STT/SttWorker.cc
+        STT/SttWorker.h
         VehicleStateSnapshot.h
         VoiceCommandManager.cc
         VoiceCommandManager.h
         VoiceCommandQueueRunner.cc
         VoiceCommandQueueRunner.h
-        VoiceCommandWorker.cc
-        VoiceCommandWorker.h
         STT/WhisperEngine.cc
         STT/WhisperEngine.h
 )
@@ -62,6 +83,12 @@ file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/models/stt")
 target_compile_definitions(${CMAKE_PROJECT_NAME}
     PRIVATE
         QGC_STT_SOURCE_MODEL_DIR="${CMAKE_SOURCE_DIR}/models/stt"
+)
+
+file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/models/nlu")
+target_compile_definitions(${CMAKE_PROJECT_NAME}
+    PRIVATE
+        QGC_NLU_SOURCE_MODEL_DIR="${CMAKE_SOURCE_DIR}/models/nlu"
 )
 
 include(QGCWhisper)

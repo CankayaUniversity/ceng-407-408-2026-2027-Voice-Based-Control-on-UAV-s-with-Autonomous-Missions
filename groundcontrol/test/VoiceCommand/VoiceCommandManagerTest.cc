@@ -5,15 +5,24 @@
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QTemporaryDir>
+#include <QtCore/QThread>
 #include <QtGui/QKeyEvent>
 #include <QtTest/QSignalSpy>
+#include <atomic>
+#include <functional>
 
 #include "AudioCapture.h"
 #include "AudioDeviceManager.h"
 #include "NLU/IntentParserInterface.h"
+#include "NLU/NluModelManager.h"
+#include "NLU/NluService.h"
+#include "PttShortcutHandler.h"
 #include "STT/SpeechToTextInterface.h"
+#include "STT/SttService.h"
+#include "SettingsManager.h"
 #include "VoiceCommandManager.h"
 #include "VoiceCommandQueueRunner.h"
+#include "VoiceCommandSettings.h"
 
 namespace {
 
@@ -22,9 +31,19 @@ class MockSttEngine : public SpeechToTextInterface
 public:
     bool initialize(const SttConfig& config) override
     {
+        if (_onInitStart) {
+            _onInitStart();
+        }
+        if (_initDelayMs > 0) {
+            QThread::msleep(static_cast<unsigned long>(_initDelayMs));
+        }
         _config = config;
         _loaded = true;
+        _lastInitThread = QThread::currentThread();
         _initCount++;
+        if (_onInitEnd) {
+            _onInitEnd();
+        }
         return true;
     }
 
@@ -53,6 +72,10 @@ public:
     int _initCount = 0;
     int _unloadCount = 0;
     int _transcribeCount = 0;
+    int _initDelayMs = 0;
+    std::atomic<QThread*> _lastInitThread{nullptr};
+    std::function<void()> _onInitStart;
+    std::function<void()> _onInitEnd;
     SttConfig _config;
     SttResult _mockResult{true, QStringLiteral("arm the drone"), 0.95f, 10, QString()};
 };
@@ -64,6 +87,62 @@ public:
     {
         return {false, transcript, {}, QStringLiteral("Unrecognized command")};
     }
+};
+
+class MockIntentParser : public IntentParserInterface
+{
+public:
+    bool initialize(const NluConfig& config) override
+    {
+        if (_onInitStart) {
+            _onInitStart();
+        }
+        _lastConfig = config;
+        _loaded = true;
+        _lastInitThread = QThread::currentThread();
+        ++_initCount;
+        return _initResult;
+    }
+
+    void unload() override
+    {
+        _loaded = false;
+        _lastUnloadThread = QThread::currentThread();
+        ++_unloadCount;
+    }
+
+    bool isLoaded() const override { return _loaded; }
+
+    NluConfig config() const override { return _lastConfig; }
+
+    IntentParseResult parse(const QString& transcript, const VehicleStateSnapshot&) override
+    {
+        _lastParseThread = QThread::currentThread();
+        ++_parseCount;
+        if (_parseDelayMs > 0) {
+            QThread::msleep(static_cast<unsigned long>(_parseDelayMs));
+        }
+        IntentParseResult res = _mockResult;
+        res.rawTranscript = transcript;
+        return res;
+    }
+
+    QString backendName() const override { return QStringLiteral("mock-nlu"); }
+
+    NluEngineType engineType() const override { return NluEngineType::Custom; }
+
+    std::atomic<bool> _loaded{true};
+    bool _initResult = true;
+    int _parseDelayMs = 0;
+    std::atomic<int> _initCount{0};
+    std::atomic<int> _unloadCount{0};
+    std::atomic<int> _parseCount{0};
+    std::atomic<QThread*> _lastInitThread{nullptr};
+    std::atomic<QThread*> _lastUnloadThread{nullptr};
+    std::atomic<QThread*> _lastParseThread{nullptr};
+    std::function<void()> _onInitStart;
+    NluConfig _lastConfig;
+    IntentParseResult _mockResult{true, QString(), {}, QString(), 0.95f, 5};
 };
 
 }  // namespace
@@ -82,6 +161,10 @@ void VoiceCommandManagerTest::init()
     VoiceCommandManager::instance()->setSttModelCheckEnabled(false);
     VoiceCommandManager::instance()->setSttEngine(nullptr, false);
     VoiceCommandManager::instance()->setIntentParser(nullptr);
+    VoiceCommandManager::instance()->setIdleUnloadTimeout(300000);
+    VoiceCommandManager::instance()->setKeepModelInMemory(false);
+    VoiceCommandManager::instance()->setNluIdleUnloadTimeout(300000);
+    VoiceCommandManager::instance()->setKeepNluModelInMemory(false);
     VoiceCommandManager::instance()->resetSession();
 }
 
@@ -94,9 +177,17 @@ void VoiceCommandManagerTest::cleanup()
     VoiceCommandManager::instance()->resetSession();
     VoiceCommandManager::instance()->setSttEngine(nullptr, false);
     VoiceCommandManager::instance()->setIntentParser(nullptr);
+    VoiceCommandManager::instance()->setIdleUnloadTimeout(300000);
+    VoiceCommandManager::instance()->setKeepModelInMemory(false);
+    VoiceCommandManager::instance()->setNluIdleUnloadTimeout(300000);
+    VoiceCommandManager::instance()->setKeepNluModelInMemory(false);
     if (VoiceCommandManager::instance()->sttModelManager()) {
         VoiceCommandManager::instance()->sttModelManager()->setSearchOverride(QString(), false);
     }
+    if (VoiceCommandManager::instance()->nluModelManager()) {
+        VoiceCommandManager::instance()->nluModelManager()->setSearchOverride(QString(), false);
+    }
+    VoiceCommandManager::instance()->init(nullptr);
     VoiceCommandManager::instance()->setSttModelCheckEnabled(false);
     UnitTest::cleanup();
 }
@@ -182,14 +273,14 @@ void VoiceCommandManagerTest::_testKeyEventFilter()
     const bool handledPress = manager->eventFilter(nullptr, &pressEvent);
 
     QVERIFY(handledPress);
-    QVERIFY(manager->_isKeyPressed);
+    QVERIFY(manager->_pttHandler->isKeyPressed());
 
     // Create a key release event for 'P'
     QKeyEvent releaseEvent(QEvent::KeyRelease, Qt::Key_P, Qt::NoModifier, QStringLiteral("p"));
     const bool handledRelease = manager->eventFilter(nullptr, &releaseEvent);
 
     QVERIFY(handledRelease);
-    QCOMPARE(manager->_isKeyPressed, false);
+    QCOMPARE(manager->_pttHandler->isKeyPressed(), false);
 }
 
 void VoiceCommandManagerTest::_testAutoRepeatIgnored()
@@ -426,6 +517,7 @@ void VoiceCommandManagerTest::_testAsynchronousWorkerTranscription()
     QVERIFY(spyTranscribed.wait(1000));
     QCOMPARE(spyTranscribed.count(), 1);
     QCOMPARE(spyTranscribed.first().at(0).toString(), QStringLiteral("take off"));
+    QVERIFY(spyConfirmation.count() == 1 || spyConfirmation.wait(1000));
     QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Confirming);
     QCOMPARE(spyConfirmation.count(), 1);
     const auto parsed = spyConfirmation.first().first().value<IntentParseResult>();
@@ -468,6 +560,7 @@ void VoiceCommandManagerTest::_testIntentMappingFailure()
     manager->_setSessionState(VoiceCommandManager::SessionState::Processing);
     states.clear();
     manager->_onTranscriptionFinished({true, QStringLiteral("unknown command"), 0.9f, 10, {}});
+    QVERIFY(warning.count() == 1 || warning.wait(1000));
     QCOMPARE(warning.size(), 1);
     QCOMPARE(warning.first().first().toString(), QStringLiteral("Voice Command is Failed"));
     QCOMPARE(confirmation.size(), 0);
@@ -480,6 +573,7 @@ void VoiceCommandManagerTest::_testIntentMappingFailure()
     manager->_setSessionState(VoiceCommandManager::SessionState::Processing);
     states.clear();
     manager->_onTranscriptionFinished({true, QStringLiteral("not a command"), 0.9f, 10, {}});
+    QVERIFY(warning.count() == 2 || warning.wait(1000));
     QCOMPARE(warning.size(), 2);
     QCOMPARE(confirmation.size(), 0);
     QCOMPARE(states.size(), 1);
@@ -497,6 +591,7 @@ void VoiceCommandManagerTest::_testIntentMappingFailure()
 
     // Resetting the injected, non-owning parser restores the built-in matcher.
     manager->_onTranscriptionFinished({true, QStringLiteral("arm"), 0.9f, 10, {}});
+    QVERIFY(confirmation.count() == 1 || confirmation.wait(1000));
     QCOMPARE(confirmation.size(), 1);
     QCOMPARE(confirmation.first().first().value<IntentParseResult>().intents.first().action, VoiceCommandAction::Arm);
 }
@@ -533,20 +628,32 @@ void VoiceCommandManagerTest::_testRecognitionTestTranscription()
     QCOMPARE(confirmation.count(), 0);
     QCOMPARE(warnings.count(), 0);
 
-    // A complete sequence is previewed by the built-in matcher, not the injected command parser.
-    RejectingParser parser;
-    manager->setIntentParser(&parser);
+    // Settings recognition test routes through the active selected/injected NLU parser (REQ-CORE-101).
+    RejectingParser rejectingParser;
+    manager->setIntentParser(&rejectingParser);
     manager->_isRecognitionTestActive = true;
     manager->_onTranscriptionFinished({true, QStringLiteral("arm and then take off to 5 meters"), 0.9f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->isRecognitionTestActive(), false, 1000);
+    QCOMPARE(manager->recognitionTestTranscript(), QStringLiteral("arm and then take off to 5 meters"));
+    QVERIFY(manager->recognitionTestIntent().isEmpty());
+    QCOMPARE(confirmation.count(), 0);
+    QCOMPARE(warnings.count(), 0);
+
+    // Clearing the injected parser restores DeterministicMatcher on NluWorker.
+    manager->setIntentParser(nullptr);
+    manager->_isRecognitionTestActive = true;
+    manager->_onTranscriptionFinished({true, QStringLiteral("arm and then take off to 5 meters"), 0.9f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->isRecognitionTestActive(), false, 1000);
     QCOMPARE(manager->recognitionTestTranscript(), QStringLiteral("arm and then take off to 5 meters"));
     QCOMPARE(manager->recognitionTestIntent(), QStringLiteral("Arm → Take off to 5 m"));
-    QCOMPARE(resultChanged.count(), 2);
+    QCOMPARE(resultChanged.count(), 3);
     QCOMPARE(confirmation.count(), 0);
     QCOMPARE(warnings.count(), 0);
 
     // A partial match must not show a misleading action.
     manager->_isRecognitionTestActive = true;
     manager->_onTranscriptionFinished({true, QStringLiteral("arm and then nonsense"), 0.9f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->isRecognitionTestActive(), false, 1000);
     QCOMPARE(manager->recognitionTestTranscript(), QStringLiteral("arm and then nonsense"));
     QVERIFY(manager->recognitionTestIntent().isEmpty());
     QCOMPARE(confirmation.count(), 0);
@@ -562,6 +669,7 @@ void VoiceCommandManagerTest::_testRecognitionTestErrors()
 
     manager->_isRecognitionTestActive = true;
     manager->_onTranscriptionFinished({true, QStringLiteral("arm"), 0.9f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->isRecognitionTestActive(), false, 1000);
     QCOMPARE(manager->recognitionTestIntent(), QStringLiteral("Arm"));
 
     manager->_isRecognitionTestActive = true;
@@ -608,6 +716,7 @@ void VoiceCommandManagerTest::_testRecognitionTestRecordingWithoutVehicle()
 
     manager->_isRecognitionTestActive = true;
     manager->_onTranscriptionFinished({true, QStringLiteral("land"), 0.9f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->isRecognitionTestActive(), false, 1000);
     QCOMPARE(manager->recognitionTestIntent(), QStringLiteral("Land"));
 
     QVERIFY(manager->startRecognitionTest());
@@ -632,6 +741,7 @@ void VoiceCommandManagerTest::_testConfirmationApproveFlow()
 
     manager->_onTranscriptionFinished({true, QStringLiteral("takeoff"), 0.95f, 10, {}});
 
+    QVERIFY(confirmation.count() == 1 || confirmation.wait(1000));
     QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Confirming);
     QVERIFY(manager->hasPendingConfirmation());
     QVERIFY(!manager->pendingIntents().isEmpty());
@@ -665,7 +775,7 @@ void VoiceCommandManagerTest::_testConfirmationRejectFlow()
 
     manager->_onTranscriptionFinished({true, QStringLiteral("land"), 0.92f, 10, {}});
 
-    QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Confirming);
+    QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Confirming, 1000);
     QVERIFY(manager->hasPendingConfirmation());
     QVERIFY(!manager->pendingIntents().isEmpty());
 
@@ -687,7 +797,7 @@ void VoiceCommandManagerTest::_testConfirmationStepToggling()
     manager->_onTranscriptionFinished(
         {true, QStringLiteral("arm and then take off to 5 meters and then land"), 0.95f, 10, {}});
 
-    QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Confirming);
+    QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Confirming, 1000);
     QCOMPARE(manager->pendingIntents().size(), 3);
     QCOMPARE(manager->activePendingIntentCount(), 3);
     QCOMPARE(manager->pendingIntentEnabledVariant(), QVariantList({true, true, true}));
@@ -723,6 +833,7 @@ void VoiceCommandManagerTest::_testApprovedSequenceWithoutVehicleFails()
     VoiceCommandManager* manager = VoiceCommandManager::instance();
     QSignalSpy warning(manager, &VoiceCommandManager::voiceCommandWarning);
     manager->_onTranscriptionFinished({true, QStringLiteral("arm"), 0.95f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Confirming, 1000);
     manager->approvePendingCommand();
     QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Executing);
     QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Idle, 1000);
@@ -775,7 +886,7 @@ void VoiceCommandManagerTest::_testExecutionStepTrackingAndClear()
     // 1. Failed sequence populates pending -> executing -> completed/failed + reason, then allows Clear
     manager->_onTranscriptionFinished(
         {true, QStringLiteral("arm and then take off to 10 meters and then move forward 5 meters"), 0.95f, 10, {}});
-    QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Confirming);
+    QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Confirming, 1000);
     manager->approvePendingCommand();
 
     QVERIFY(manager->isExecuting());
@@ -823,6 +934,7 @@ void VoiceCommandManagerTest::_testExecutionStepTrackingAndClear()
 
     // 2. Successful sequence marks all steps StepCompleted and allows Clear
     manager->_onTranscriptionFinished({true, QStringLiteral("arm and then take off"), 0.95f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Confirming, 1000);
     manager->approvePendingCommand();
     emit manager->_queueRunner->stepStarted(0);
     emit manager->_queueRunner->stepCompleted(0);
@@ -842,6 +954,7 @@ void VoiceCommandManagerTest::_testExecutionStepTrackingAndClear()
 
     // 3. Cancellation via resetSession() marks in-flight step failed with cancellation reason and unlocks Clear
     manager->_onTranscriptionFinished({true, QStringLiteral("take off"), 0.95f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Confirming, 1000);
     manager->approvePendingCommand();
     emit manager->_queueRunner->stepStarted(0);
     manager->resetSession();
@@ -860,6 +973,259 @@ void VoiceCommandManagerTest::_testExecutionStepTrackingAndClear()
     QCoreApplication::processEvents();
     QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Idle);
     QVERIFY(!manager->hasExecutionSteps());
+}
+
+void VoiceCommandManagerTest::_testAsyncIntentParsingRunsOnWorkerThread()
+{
+    VoiceCommandManager* manager = VoiceCommandManager::instance();
+    auto* mockParser = new MockIntentParser();
+    mockParser->_mockResult = {
+        true,      QString(), {MissionIntent{VoiceCommandAction::Takeoff, {}, -1, QStringLiteral("Take off")}},
+        QString(), 0.92f,     4,
+    };
+    manager->setIntentParser(mockParser, true);
+
+    QSignalSpy confirmationSpy(manager, &VoiceCommandManager::commandConfirmationRequested);
+    manager->_onTranscriptionFinished({true, QStringLiteral("take off"), 0.95f, 10, {}});
+
+    QVERIFY(confirmationSpy.count() == 1 || confirmationSpy.wait(1000));
+    QCOMPARE(mockParser->_parseCount.load(), 1);
+    QVERIFY(mockParser->_lastParseThread.load() != nullptr);
+    QVERIFY(mockParser->_lastParseThread.load() != QThread::currentThread());
+    QVERIFY(manager->_nluService->workerThread() != manager->_sttService->workerThread());
+    QCOMPARE(mockParser->_lastParseThread.load(), manager->_nluService->workerThread());
+    QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Confirming);
+
+    const IntentParseResult emitted = confirmationSpy.first().first().value<IntentParseResult>();
+    QCOMPARE(emitted.intents.size(), 1);
+    QCOMPARE(emitted.intents.first().action, VoiceCommandAction::Takeoff);
+
+    // Non-owning parser seam works and clearing restores default DeterministicMatcher on worker thread
+    manager->resetSession();
+    MockIntentParser stackParser;
+    stackParser._mockResult = {
+        true, QString(), {MissionIntent{VoiceCommandAction::Land, {}, -1, QStringLiteral("Land")}}, QString(), 0.88f, 2,
+    };
+    manager->setIntentParser(&stackParser, false);
+    manager->_onTranscriptionFinished({true, QStringLiteral("custom utterance"), 0.95f, 10, {}});
+    QVERIFY(confirmationSpy.count() == 2 || confirmationSpy.wait(1000));
+    QCOMPARE(stackParser._parseCount.load(), 1);
+    QCOMPARE(stackParser._lastParseThread.load(), manager->_nluService->workerThread());
+
+    manager->resetSession();
+    manager->setIntentParser(nullptr);
+    manager->_onTranscriptionFinished({true, QStringLiteral("arm"), 0.95f, 10, {}});
+    QVERIFY(confirmationSpy.count() == 3 || confirmationSpy.wait(1000));
+    QVERIFY(manager->intentParser() != nullptr);
+    QCOMPARE(manager->intentParser()->backendName(), QStringLiteral("deterministic"));
+}
+
+void VoiceCommandManagerTest::_testNluPreWarmAndIdleUnloadLifecycle()
+{
+    VoiceCommandManager* manager = VoiceCommandManager::instance();
+    const int initialSttTimeout = manager->idleUnloadTimeout();
+
+    auto* mockParser = new MockIntentParser();
+    mockParser->_loaded = false;
+    mockParser->_mockResult = {
+        true, QString(), {MissionIntent{VoiceCommandAction::Land, {}, -1, QStringLiteral("Land")}}, QString(), 0.95f, 3,
+    };
+    manager->setIntentParser(mockParser, true);
+    QCOMPARE(manager->isNluModelLoaded(), false);
+
+    QSignalSpy nluLoadedSpy(manager, &VoiceCommandManager::nluModelLoadedChanged);
+    manager->_prewarmNluModel();
+
+    QVERIFY(nluLoadedSpy.wait(1000));
+    QCOMPARE(manager->isNluModelLoaded(), true);
+    QCOMPARE(mockParser->_initCount.load(), 1);
+    QCOMPARE(mockParser->_lastInitThread.load(), manager->_nluService->workerThread());
+
+    // Independent NLU idle unload timer releases memory without modifying STT idle timeout (ADR-0018)
+    manager->setNluIdleUnloadTimeout(50);
+    manager->setKeepNluModelInMemory(false);
+    QCOMPARE(manager->idleUnloadTimeout(), initialSttTimeout);
+
+    nluLoadedSpy.clear();
+    manager->_onTranscriptionFinished({true, QStringLiteral("land"), 0.95f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Confirming, 1000);
+    QVERIFY(nluLoadedSpy.wait(1000));
+    QCOMPARE(manager->isNluModelLoaded(), false);
+    QCOMPARE(mockParser->_unloadCount.load(), 1);
+    QCOMPARE(mockParser->_lastUnloadThread.load(), manager->_nluService->workerThread());
+
+    // keepNluModelInMemory prevents idle unload after re-initialization
+    manager->resetSession();
+    manager->setKeepNluModelInMemory(true);
+    nluLoadedSpy.clear();
+    manager->_prewarmNluModel();
+    QVERIFY(nluLoadedSpy.wait(1000));
+    QCOMPARE(manager->isNluModelLoaded(), true);
+    QTest::qWait(120);
+    QCOMPARE(manager->isNluModelLoaded(), true);
+}
+
+void VoiceCommandManagerTest::_testStaleParseIgnoredAfterResetSession()
+{
+    VoiceCommandManager* manager = VoiceCommandManager::instance();
+    auto* slowParser = new MockIntentParser();
+    slowParser->_parseDelayMs = 80;
+    slowParser->_mockResult = {
+        true, QString(), {MissionIntent{VoiceCommandAction::Arm, {}, -1, QStringLiteral("Arm")}}, QString(), 0.95f, 80,
+    };
+    manager->setIntentParser(slowParser, true);
+
+    QSignalSpy confirmationSpy(manager, &VoiceCommandManager::commandConfirmationRequested);
+    manager->_setSessionState(VoiceCommandManager::SessionState::Processing);
+    manager->_onTranscriptionFinished({true, QStringLiteral("arm"), 0.95f, 10, {}});
+    manager->resetSession();
+
+    QTest::qWait(180);
+    QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Idle);
+    QCOMPARE(confirmationSpy.count(), 0);
+    QVERIFY(manager->pendingIntents().isEmpty());
+}
+
+void VoiceCommandManagerTest::_testSequentialPreWarmOrdersSttBeforeNlu()
+{
+    VoiceCommandManager* manager = VoiceCommandManager::instance();
+    QTemporaryDir modelDir;
+    QVERIFY(modelDir.isValid());
+    QFile model(QDir(modelDir.path()).filePath(QStringLiteral("ggml-base.en.bin")));
+    QVERIFY(model.open(QIODevice::WriteOnly));
+    QVERIFY(model.write("GGML_MODEL") > 0);
+    model.close();
+    manager->sttModelManager()->setSearchOverride(modelDir.path(), true);
+
+    std::atomic<int> sequence{0};
+    std::atomic<int> sttStartSeq{0};
+    std::atomic<int> sttEndSeq{0};
+    std::atomic<int> nluStartSeq{0};
+
+    auto* mockStt = new MockSttEngine();
+    mockStt->_loaded = false;
+    mockStt->_initDelayMs = 40;
+    mockStt->_onInitStart = [&sequence, &sttStartSeq]() { sttStartSeq = ++sequence; };
+    mockStt->_onInitEnd = [&sequence, &sttEndSeq]() { sttEndSeq = ++sequence; };
+    manager->setSttEngine(mockStt, true);
+
+    auto* mockNlu = new MockIntentParser();
+    mockNlu->_loaded = false;
+    mockNlu->_onInitStart = [&sequence, &nluStartSeq]() { nluStartSeq = ++sequence; };
+    manager->setIntentParser(mockNlu, true);
+
+    QCOMPARE(manager->isSttModelLoaded(), false);
+    QCOMPARE(manager->isNluModelLoaded(), false);
+
+    QSignalSpy sttLoadedSpy(manager, &VoiceCommandManager::modelLoadedChanged);
+    QSignalSpy nluLoadedSpy(manager, &VoiceCommandManager::nluModelLoadedChanged);
+
+    manager->_startSequentialPrewarm();
+
+    QTRY_COMPARE_WITH_TIMEOUT(manager->isSttModelLoaded(), true, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(manager->isNluModelLoaded(), true, 1000);
+    QVERIFY(sttLoadedSpy.count() >= 1);
+    QVERIFY(nluLoadedSpy.count() >= 1);
+
+    QVERIFY(sttStartSeq.load() > 0);
+    QVERIFY(sttEndSeq.load() > sttStartSeq.load());
+    QVERIFY(nluStartSeq.load() > sttEndSeq.load());
+
+    QVERIFY(mockStt->_lastInitThread.load() != nullptr);
+    QVERIFY(mockNlu->_lastInitThread.load() != nullptr);
+    QVERIFY(mockStt->_lastInitThread.load() != QThread::currentThread());
+    QVERIFY(mockNlu->_lastInitThread.load() != QThread::currentThread());
+    QVERIFY(mockStt->_lastInitThread.load() != mockNlu->_lastInitThread.load());
+}
+
+void VoiceCommandManagerTest::_testNluSettingsHotSwapAndFallback()
+{
+    ignoreLogMessage("VoiceCommand.IntentParserFactory", QtWarningMsg,
+                     QRegularExpression(QStringLiteral("Requested NLU engine type .*")));
+
+    VoiceCommandManager* manager = VoiceCommandManager::instance();
+    VoiceCommandSettings* settings = SettingsManager::instance()->voiceCommandSettings();
+    QVERIFY(settings != nullptr);
+
+    const QVariant origModel = settings->nluSelectedModel()->rawValue();
+    const QVariant origTimeout = settings->nluIdleUnloadTimeout()->rawValue();
+    const QVariant origGpu = settings->nluUseGpu()->rawValue();
+    const QVariant origThreshold = settings->nluConfidenceThreshold()->rawValue();
+
+    QTemporaryDir tempRoot;
+    QVERIFY(tempRoot.isValid());
+    QFile fakeOnnx(QDir(tempRoot.path()).filePath(QStringLiteral("gliner2-base.onnx")));
+    QVERIFY(fakeOnnx.open(QIODevice::WriteOnly));
+    QVERIFY(fakeOnnx.write("ONNX_DATA") > 0);
+    fakeOnnx.close();
+
+    settings->nluSelectedModel()->setRawValue(QStringLiteral("deterministic"));
+    settings->nluIdleUnloadTimeout()->setRawValue(300);
+    settings->nluUseGpu()->setRawValue(false);
+    settings->nluConfidenceThreshold()->setRawValue(0.5);
+
+    manager->initFromSettings(settings);
+    manager->nluModelManager()->setSearchOverride(tempRoot.path(), true);
+    QCOMPARE(manager->nluModelManager()->availableModels().size(), 2);
+
+    // Selecting an unavailable ML backend hot-swaps and falls back cleanly to DeterministicMatcher
+    QSignalSpy statusSpy(manager, &VoiceCommandManager::nluStatusChanged);
+    manager->nluModelManager()->setSelectedModel(QStringLiteral("gliner2-base.onnx"));
+    QTRY_VERIFY_WITH_TIMEOUT(!manager->nluStatusWarning().isEmpty(), 1000);
+    QCOMPARE(manager->activeNluBackend(), QStringLiteral("deterministic"));
+    QVERIFY(statusSpy.count() >= 1);
+
+    // Parsing still works seamlessly via fallback
+    QSignalSpy confirmationSpy(manager, &VoiceCommandManager::commandConfirmationRequested);
+    manager->_setSessionState(VoiceCommandManager::SessionState::Processing);
+    manager->_onTranscriptionFinished({true, QStringLiteral("arm"), 0.95f, 10, {}});
+    QVERIFY(confirmationSpy.wait(1000));
+    QCOMPARE(confirmationSpy.first().first().value<IntentParseResult>().intents.first().action,
+             VoiceCommandAction::Arm);
+
+    // Switching back to deterministic clears the fallback warning
+    manager->resetSession();
+    manager->nluModelManager()->setSelectedModel(QStringLiteral("deterministic"));
+    QTRY_VERIFY_WITH_TIMEOUT(manager->nluStatusWarning().isEmpty(), 1000);
+    QCOMPARE(manager->activeNluBackend(), QStringLiteral("deterministic"));
+
+    settings->nluSelectedModel()->setRawValue(origModel);
+    settings->nluIdleUnloadTimeout()->setRawValue(origTimeout);
+    settings->nluUseGpu()->setRawValue(origGpu);
+    settings->nluConfidenceThreshold()->setRawValue(origThreshold);
+}
+
+void VoiceCommandManagerTest::_testNluConfidenceThresholdRejection()
+{
+    ignoreLogMessage("VoiceCommand.VoiceCommandManager", QtWarningMsg,
+                     QRegularExpression(QStringLiteral("Voice intent mapping failed:.*")));
+
+    VoiceCommandManager* manager = VoiceCommandManager::instance();
+    VoiceCommandSettings* settings = SettingsManager::instance()->voiceCommandSettings();
+    QVERIFY(settings != nullptr);
+
+    const QVariant origThreshold = settings->nluConfidenceThreshold()->rawValue();
+    settings->nluConfidenceThreshold()->setRawValue(0.8);
+    manager->initFromSettings(settings);
+
+    auto* lowConfidenceParser = new MockIntentParser();
+    lowConfidenceParser->_mockResult = {
+        true, QString(), {MissionIntent{VoiceCommandAction::Arm, {}, -1, QStringLiteral("Arm")}}, QString(), 0.4f, 5,
+    };
+    manager->setIntentParser(lowConfidenceParser, true);
+
+    QSignalSpy warningSpy(manager, &VoiceCommandManager::voiceCommandWarning);
+    QSignalSpy confirmationSpy(manager, &VoiceCommandManager::commandConfirmationRequested);
+
+    manager->_setSessionState(VoiceCommandManager::SessionState::Processing);
+    manager->_onTranscriptionFinished({true, QStringLiteral("arm"), 0.95f, 10, {}});
+
+    QVERIFY(warningSpy.wait(1000));
+    QCOMPARE(warningSpy.first().first().toString(), QStringLiteral("Voice Command is Failed"));
+    QCOMPARE(confirmationSpy.count(), 0);
+    QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Idle);
+
+    settings->nluConfidenceThreshold()->setRawValue(origThreshold);
 }
 
 UT_REGISTER_TEST(VoiceCommandManagerTest, TestLabel::Unit, TestLabel::Utilities)
