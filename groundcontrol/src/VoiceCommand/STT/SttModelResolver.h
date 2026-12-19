@@ -44,8 +44,12 @@ public:
     /// Builds a SttModelDescriptor for a single model file or directory path if valid.
     static bool inspectModelFileOrDir(const QString& path, SttModelDescriptor& outDescriptor);
 
-    /// Resolves the best matching model descriptor for the requested model ID/filename (or first compatible model).
-    /// Returns false if no STT models exist on disk.
+    /// Keep explicit selections. For automatic selection, prefer a language match among enabled engines.
+    /// Returns -1 if neither an explicit match nor an enabled engine is available.
+    static int selectModelIndex(const QList<SttModelDescriptor>& models, const QString& requestedModel,
+                                const QString& languageCode = QString());
+
+    /// Resolve an explicit selection or the first compatible model in discovery order.
     static bool resolveModel(const QString& selectedModelIdOrName, const QString& languageCode,
                              SttModelDescriptor& outDescriptor, const QString& appDirPathOverride = QString(),
                              const QString& envDirOverride = QString(), bool isolateToOverrides = false);
