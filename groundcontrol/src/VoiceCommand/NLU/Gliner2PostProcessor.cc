@@ -343,9 +343,9 @@ QList<GlinerSpanCandidate> Gliner2PostProcessor::applySpanNms(const QList<Gliner
     kept.reserve(filtered.size());
 
     for (const GlinerSpanCandidate& candidate : filtered) {
-        const bool overlapsExisting =
-            std::any_of(kept.cbegin(), kept.cend(),
-                        [&candidate](const GlinerSpanCandidate& existing) { return spansOverlap(existing, candidate); });
+        const bool overlapsExisting = std::any_of(
+            kept.cbegin(), kept.cend(),
+            [&candidate](const GlinerSpanCandidate& existing) { return spansOverlap(existing, candidate); });
 
         if (!overlapsExisting) {
             kept.append(candidate);
@@ -377,7 +377,7 @@ ClauseConversionResult Gliner2PostProcessor::buildIntent(const GlinerClauseOutpu
 
     QVariantMap parameters;
     QString paramError;
-    
+
     if (!populateActionParameters(*selected.action, extracted, parameters, paramError)) {
         return makeRejection(paramError, selected.score);
     }

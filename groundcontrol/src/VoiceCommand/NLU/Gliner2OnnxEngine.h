@@ -3,9 +3,8 @@
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 #include <memory>
-#include <vector>
-
 #include <onnxruntime_cxx_api.h>
+#include <vector>
 
 #include "Gliner2PostProcessor.h"
 #include "GlinerTokenizer.h"
@@ -22,8 +21,8 @@ enum class GlinerExtractorType : uint8_t
 ///
 /// Loads `tokenizer.json` and modular ONNX sub-graphs described by `nlu_manifest.json`:
 /// - GLiNER2 (`extractor = "span"`): `encoder.onnx`, `classifier.onnx`, `span_rep.onnx`, `count_embed.onnx`
-/// - GLiNER2.5 (`extractor = "boundary"`): `encoder.onnx`, `classifier.onnx`, `boundary_marginals.onnx`, `boundary_scorer.onnx`
-/// with graceful fallback for minimal single-graph or partial bundles used in unit tests.
+/// - GLiNER2.5 (`extractor = "boundary"`): `encoder.onnx`, `classifier.onnx`, `boundary_marginals.onnx`,
+/// `boundary_scorer.onnx` with graceful fallback for minimal single-graph or partial bundles used in unit tests.
 class Gliner2OnnxEngine
 {
 public:
@@ -47,9 +46,13 @@ public:
     void unload();
 
     bool isLoaded() const { return _loaded; }
+
     QString activeExecutionProvider() const { return _activeProvider; }
+
     GlinerExtractorType extractorType() const { return _extractorType; }
+
     int maxSpanWidth() const { return _maxWidth; }
+
     int hiddenSize() const { return _hiddenSize; }
 
     /// Runs GLiNER2 schema+text inference on a single clause and populates intent/span scores.
@@ -85,8 +88,7 @@ private:
                        QString* errorOut) const;
     bool _scoreSpans(const QString& clause, const GlinerTokenizedInput& tokenized,
                      const std::vector<float>& hiddenStates, int seqLen, int hiddenSize,
-                     const QStringList& entityLabels, QList<GlinerSpanCandidate>& spansOut,
-                     QString* errorOut) const;
+                     const QStringList& entityLabels, QList<GlinerSpanCandidate>& spansOut, QString* errorOut) const;
     bool _runCountEmbed(const std::vector<float>& entityEmbeddings, int numEntities, int hiddenSize,
                         std::vector<float>& transformedOut, QString* errorOut) const;
     bool _runSpanRep(const std::vector<float>& wordEmbeddings, int numWords, int hiddenSize,

@@ -62,8 +62,7 @@ QStringList tokenizeWords(QStringView text)
         if (ch.isLetter() || ch.isDigit() || ch == QLatin1Char('/')) {
             if (!current.isEmpty()) {
                 const QChar prev = current.back();
-                const bool digitLetterBoundary =
-                    (prev.isDigit() && ch.isLetter()) || (prev.isLetter() && ch.isDigit());
+                const bool digitLetterBoundary = (prev.isDigit() && ch.isLetter()) || (prev.isLetter() && ch.isDigit());
                 if (digitLetterBoundary) {
                     tokens.append(foldTurkishLower(current));
                     current.clear();
@@ -105,12 +104,12 @@ std::optional<int> lookupUnitOrTeenWord(const QString& word)
 std::optional<int> lookupTensWord(const QString& word)
 {
     static const QHash<QString, int> kTens{
-        {QStringLiteral("twenty"), 20},  {QStringLiteral("thirty"), 30}, {QStringLiteral("forty"), 40},
-        {QStringLiteral("fifty"), 50},   {QStringLiteral("sixty"), 60},  {QStringLiteral("seventy"), 70},
-        {QStringLiteral("eighty"), 80},  {QStringLiteral("ninety"), 90}, {QStringLiteral("on"), 10},
-        {QStringLiteral("yirmi"), 20},   {QStringLiteral("otuz"), 30},   {QStringLiteral("kirk"), 40},
-        {QStringLiteral("elli"), 50},    {QStringLiteral("altmiş"), 60}, {QStringLiteral("yetmiş"), 70},
-        {QStringLiteral("seksen"), 80},  {QStringLiteral("doksan"), 90},
+        {QStringLiteral("twenty"), 20}, {QStringLiteral("thirty"), 30}, {QStringLiteral("forty"), 40},
+        {QStringLiteral("fifty"), 50},  {QStringLiteral("sixty"), 60},  {QStringLiteral("seventy"), 70},
+        {QStringLiteral("eighty"), 80}, {QStringLiteral("ninety"), 90}, {QStringLiteral("on"), 10},
+        {QStringLiteral("yirmi"), 20},  {QStringLiteral("otuz"), 30},   {QStringLiteral("kirk"), 40},
+        {QStringLiteral("elli"), 50},   {QStringLiteral("altmiş"), 60}, {QStringLiteral("yetmiş"), 70},
+        {QStringLiteral("seksen"), 80}, {QStringLiteral("doksan"), 90},
     };
 
     const auto it = kTens.constFind(word);
@@ -299,8 +298,8 @@ std::optional<double> parseNumberWords(const QStringList& tokens)
             break;
         } else if (hasNumber && word == QLatin1StringView("and")) {
             const bool nextIsNum = i + 1 < tokens.size() && isNumberWord(tokens.at(i + 1));
-            const bool nextIsAHalf = i + 2 < tokens.size() && tokens.at(i + 1) == QLatin1StringView("a") &&
-                                     isHalfWord(tokens.at(i + 2));
+            const bool nextIsAHalf =
+                i + 2 < tokens.size() && tokens.at(i + 1) == QLatin1StringView("a") && isHalfWord(tokens.at(i + 2));
             if (nextIsNum) {
                 continue;
             }
@@ -394,8 +393,8 @@ QList<ClauseToken> tokenizeForClauseSplit(const QString& transcript)
         }
 
         const QStringView slice = QStringView(transcript).sliced(start, pos - start);
-        tokens.append(ClauseToken{
-            .start = start, .end = pos, .folded = foldTurkishLower(slice), .isPunctSeparator = false});
+        tokens.append(
+            ClauseToken{.start = start, .end = pos, .folded = foldTurkishLower(slice), .isPunctSeparator = false});
     }
 
     return tokens;

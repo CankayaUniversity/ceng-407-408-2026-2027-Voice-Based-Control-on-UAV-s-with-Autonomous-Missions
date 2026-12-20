@@ -46,37 +46,37 @@ QJsonObject buildUnigramTokenizerJson(bool lowercaseNormalizer = false)
     const QString sp = QString(QChar(0x2581));
 
     QJsonArray vocab;
-    vocab.append(makeUnigramPiece(QStringLiteral("[PAD]"), 0.0));              // 0
-    vocab.append(makeUnigramPiece(QStringLiteral("[CLS]"), 0.0));              // 1
-    vocab.append(makeUnigramPiece(QStringLiteral("[SEP]"), 0.0));              // 2
-    vocab.append(makeUnigramPiece(QStringLiteral("[UNK]"), 0.0));              // 3
-    vocab.append(makeUnigramPiece(QStringLiteral("("), -1.0));                 // 4
-    vocab.append(makeUnigramPiece(QStringLiteral(")"), -1.0));                 // 5
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("intent"), -1.5));       // 6
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("entities"), -1.5));     // 7
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("takeoff"), -2.0));      // 8
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("land"), -2.0));         // 9
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("altitude"), -2.0));     // 10
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("direction"), -2.0));    // 11
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("İniş"), -1.8));         // 12
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("iniş"), -1.8));         // 13
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("in"), -4.5));           // 14
-    vocab.append(makeUnigramPiece(QStringLiteral("iş"), -4.5));                // 15
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("yüksel"), -2.1));       // 16
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("yük"), -4.0));          // 17
-    vocab.append(makeUnigramPiece(QStringLiteral("sel"), -4.0));               // 18
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("doğu"), -2.2));         // 19
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("çık"), -2.3));          // 20
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("dön"), -2.3));          // 21
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("50"), -1.5));           // 22
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("metre"), -1.6));        // 23
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("39.92"), -2.0));        // 24
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("."), -1.2));            // 25
-    vocab.append(makeUnigramPiece(sp + QStringLiteral(","), -1.2));            // 26
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("yap"), -1.7));          // 27
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("göz"), -3.0));          // 28
-    vocab.append(makeUnigramPiece(QStringLiteral("et"), -3.0));                // 29
-    vocab.append(makeUnigramPiece(sp + QStringLiteral("ışık"), -2.0));         // 30
+    vocab.append(makeUnigramPiece(QStringLiteral("[PAD]"), 0.0));            // 0
+    vocab.append(makeUnigramPiece(QStringLiteral("[CLS]"), 0.0));            // 1
+    vocab.append(makeUnigramPiece(QStringLiteral("[SEP]"), 0.0));            // 2
+    vocab.append(makeUnigramPiece(QStringLiteral("[UNK]"), 0.0));            // 3
+    vocab.append(makeUnigramPiece(QStringLiteral("("), -1.0));               // 4
+    vocab.append(makeUnigramPiece(QStringLiteral(")"), -1.0));               // 5
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("intent"), -1.5));     // 6
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("entities"), -1.5));   // 7
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("takeoff"), -2.0));    // 8
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("land"), -2.0));       // 9
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("altitude"), -2.0));   // 10
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("direction"), -2.0));  // 11
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("İniş"), -1.8));       // 12
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("iniş"), -1.8));       // 13
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("in"), -4.5));         // 14
+    vocab.append(makeUnigramPiece(QStringLiteral("iş"), -4.5));              // 15
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("yüksel"), -2.1));     // 16
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("yük"), -4.0));        // 17
+    vocab.append(makeUnigramPiece(QStringLiteral("sel"), -4.0));             // 18
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("doğu"), -2.2));       // 19
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("çık"), -2.3));        // 20
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("dön"), -2.3));        // 21
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("50"), -1.5));         // 22
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("metre"), -1.6));      // 23
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("39.92"), -2.0));      // 24
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("."), -1.2));          // 25
+    vocab.append(makeUnigramPiece(sp + QStringLiteral(","), -1.2));          // 26
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("yap"), -1.7));        // 27
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("göz"), -3.0));        // 28
+    vocab.append(makeUnigramPiece(QStringLiteral("et"), -3.0));              // 29
+    vocab.append(makeUnigramPiece(sp + QStringLiteral("ışık"), -2.0));       // 30
 
     QJsonObject model;
     model.insert(QStringLiteral("type"), QStringLiteral("Unigram"));
@@ -222,7 +222,7 @@ void GlinerTokenizerTest::_testExactCharacterOffsetTracking()
     tokenizer.encodeTextOnly(text, &tokens);
 
     QCOMPARE(tokens.size(), 7);
-    const QStringList expectedSlices = {QStringLiteral("İniş"), QStringLiteral("yap"),  QStringLiteral(","),
+    const QStringList expectedSlices = {QStringLiteral("İniş"), QStringLiteral("yap"),   QStringLiteral(","),
                                         QStringLiteral("50"),   QStringLiteral("metre"), QStringLiteral("39.92"),
                                         QStringLiteral(".")};
     for (int i = 0; i < expectedSlices.size(); ++i) {

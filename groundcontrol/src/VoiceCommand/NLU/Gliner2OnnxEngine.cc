@@ -80,7 +80,7 @@ std::vector<std::string> sessionInputNames(const Ort::Session& session)
 
     std::vector<std::string> names;
     names.reserve(count);
-    
+
     for (size_t i = 0; i < count; ++i) {
         auto allocated = session.GetInputNameAllocated(i, allocator);
         names.emplace_back(allocated.get());
@@ -113,16 +113,16 @@ bool gatherEmbeddings(const std::vector<float>& hiddenStates, int seqLen, int hi
 
     for (int idx : tokenIndices) {
         if (idx < 0 || idx >= seqLen) {
-            setError(errorOut, QStringLiteral("Token index %1 out of bounds for sequence length %2")
-                                   .arg(idx)
-                                   .arg(seqLen));
+            setError(errorOut,
+                     QStringLiteral("Token index %1 out of bounds for sequence length %2").arg(idx).arg(seqLen));
 
             return false;
         }
         const size_t offset = static_cast<size_t>(idx) * static_cast<size_t>(hiddenSize);
 
-        gatheredOut.insert(gatheredOut.end(), hiddenStates.begin() + static_cast<std::ptrdiff_t>(offset),
-                           hiddenStates.begin() + static_cast<std::ptrdiff_t>(offset + static_cast<size_t>(hiddenSize)));
+        gatheredOut.insert(
+            gatheredOut.end(), hiddenStates.begin() + static_cast<std::ptrdiff_t>(offset),
+            hiddenStates.begin() + static_cast<std::ptrdiff_t>(offset + static_cast<size_t>(hiddenSize)));
     }
 
     return true;
@@ -145,8 +145,8 @@ void buildFallbackSpanRep(const std::vector<float>& wordEmbeddings, int numWords
             }
 
             const float* endEmb = wordEmbeddings.data() + static_cast<size_t>(end) * static_cast<size_t>(hiddenSize);
-            float* dst = spanRepOut.data() +
-                         static_cast<size_t>(start * maxWidth + width) * static_cast<size_t>(hiddenSize);
+            float* dst =
+                spanRepOut.data() + static_cast<size_t>(start * maxWidth + width) * static_cast<size_t>(hiddenSize);
 
             for (int d = 0; d < hiddenSize; ++d) {
                 dst[d] = 0.5f * (startEmb[d] + endEmb[d]);
@@ -174,7 +174,7 @@ std::vector<int> selectTopIndices(const float* logits, int beginIdx, int endIdx,
 
     for (int i = beginIdx; i < endIdx; ++i) {
         const float value = logits[i];
-        
+
         if (std::isfinite(value)) {
             scored.emplace_back(value, i);
         }
@@ -264,10 +264,10 @@ void Gliner2OnnxEngine::_parseManifestIfPresent(const QString& modelDir, Resolve
         }
 
         const QJsonObject root = doc.object();
-        const QString extractorStr =
-            root.value(QStringLiteral("extractor")).toString(root.value(QStringLiteral("architecture")).toString())
-                .trimmed()
-                .toLower();
+        const QString extractorStr = root.value(QStringLiteral("extractor"))
+                                         .toString(root.value(QStringLiteral("architecture")).toString())
+                                         .trimmed()
+                                         .toLower();
 
         if (extractorStr == QStringLiteral("boundary")) {
             filesOut.extractorType = GlinerExtractorType::Boundary;
@@ -486,8 +486,7 @@ bool Gliner2OnnxEngine::initialize(const NluConfig& config, QString* errorOut)
     _hiddenSize = files.hiddenSizeHint;
     _loaded = true;
 
-    qCInfo(Gliner2OnnxEngineLog) << "Loaded GLiNER ONNX engine from" << config.modelPath
-                                 << "extractor="
+    qCInfo(Gliner2OnnxEngineLog) << "Loaded GLiNER ONNX engine from" << config.modelPath << "extractor="
                                  << (_extractorType == GlinerExtractorType::Boundary ? "boundary" : "span")
                                  << "provider=" << _activeProvider << "maxWidth=" << _maxWidth
                                  << "classifier=" << (_classifierSession != nullptr)
@@ -518,8 +517,7 @@ void Gliner2OnnxEngine::unload()
 }
 
 bool Gliner2OnnxEngine::inferClause(const QString& clause, const QStringList& intentLabels,
-                                    const QStringList& entityLabels, GlinerClauseOutput& out,
-                                    QString* errorOut) const
+                                    const QStringList& entityLabels, GlinerClauseOutput& out, QString* errorOut) const
 {
     out = {};
 
@@ -599,8 +597,8 @@ bool Gliner2OnnxEngine::_runEncoder(const GlinerTokenizedInput& tokenized, std::
         feedNames.push_back(inNames[i].c_str());
 
         if (inNames[i] == "attention_mask" || (i == 1 && inNames[i] != "input_ids")) {
-            feedTensors.push_back(Ort::Value::CreateTensor<int64_t>(memInfo, attentionMask.data(),
-                                                                    attentionMask.size(), shape.data(), shape.size()));
+            feedTensors.push_back(Ort::Value::CreateTensor<int64_t>(memInfo, attentionMask.data(), attentionMask.size(),
+                                                                    shape.data(), shape.size()));
         } else {
             feedTensors.push_back(Ort::Value::CreateTensor<int64_t>(memInfo, inputIds.data(), inputIds.size(),
                                                                     shape.data(), shape.size()));
@@ -642,7 +640,7 @@ bool Gliner2OnnxEngine::_scoreIntents(const GlinerTokenizedInput& tokenized, con
     }
     if (tokenized.intentLabelTokenIndices.size() != static_cast<size_t>(intentLabels.size())) {
         setError(errorOut, QStringLiteral("Intent label marker count mismatch."));
-        
+
         return false;
     }
 
@@ -733,8 +731,8 @@ bool Gliner2OnnxEngine::_runCountEmbed(const std::vector<float>& entityEmbedding
     Ort::MemoryInfo memInfo = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
     std::vector<float> mutableInput = entityEmbeddings;
     const std::array<int64_t, 2> shape = {numEntities, hiddenSize};
-    Ort::Value inputTensor = Ort::Value::CreateTensor<float>(memInfo, mutableInput.data(), mutableInput.size(),
-                                                             shape.data(), shape.size());
+    Ort::Value inputTensor =
+        Ort::Value::CreateTensor<float>(memInfo, mutableInput.data(), mutableInput.size(), shape.data(), shape.size());
 
     const char* feedNames[] = {inNames.front().c_str()};
     const char* fetchNames[] = {outNames.front().c_str()};
@@ -755,7 +753,7 @@ bool Gliner2OnnxEngine::_runCountEmbed(const std::vector<float>& entityEmbedding
 
         return false;
     }
-    
+
     const float* raw = outputs.front().GetTensorData<float>();
     transformedOut.assign(raw, raw + expected);
 
@@ -808,8 +806,8 @@ bool Gliner2OnnxEngine::_runSpanRep(const std::vector<float>& wordEmbeddings, in
     feedTensors.reserve(3);
     feedTensors.push_back(Ort::Value::CreateTensor<float>(memInfo, mutableWords.data(), mutableWords.size(),
                                                           wordsShape.data(), wordsShape.size()));
-    feedTensors.push_back(Ort::Value::CreateTensor<int64_t>(memInfo, spanIdx.data(), spanIdx.size(), idxShape.data(),
-                                                            idxShape.size()));
+    feedTensors.push_back(
+        Ort::Value::CreateTensor<int64_t>(memInfo, spanIdx.data(), spanIdx.size(), idxShape.data(), idxShape.size()));
     feedTensors.push_back(Ort::Value::CreateTensor<bool>(memInfo, spanMask.get(), static_cast<size_t>(numSpans),
                                                          maskShape.data(), maskShape.size()));
 
@@ -904,7 +902,7 @@ bool Gliner2OnnxEngine::_runBoundaryMarginals(const std::vector<float>& wordEmbe
 
     if (outputs.size() < 2 || !outputs[0].IsTensor() || !outputs[1].IsTensor()) {
         setError(errorOut, QStringLiteral("boundary_marginals ONNX outputs are invalid."));
-        
+
         return false;
     }
 
@@ -933,7 +931,7 @@ bool Gliner2OnnxEngine::_runBoundaryScorer(const std::vector<float>& wordEmbeddi
 {
     const std::vector<std::string> inNames = sessionInputNames(*_boundaryScorerSession);
     const std::vector<std::string> outNames = sessionOutputNames(*_boundaryScorerSession);
-    
+
     if (inNames.size() < 6 || outNames.empty()) {
         setError(errorOut, QStringLiteral("boundary_scorer ONNX session requires 6 inputs and at least 1 output."));
         return false;
@@ -1060,7 +1058,7 @@ bool Gliner2OnnxEngine::_scoreBoundarySpans(const QString& clause, const GlinerT
     for (int q = 0; q < numEntities; ++q) {
         for (int c = 0; c < maxCandidates; ++c) {
             const size_t flat = static_cast<size_t>(q * maxCandidates + c);
-            
+
             if (candidateMask[flat] == 0) {
                 continue;
             }
@@ -1169,7 +1167,7 @@ bool Gliner2OnnxEngine::_scoreSpans(const QString& clause, const GlinerTokenized
                     entityEmbeddings.data() + static_cast<size_t>(e) * static_cast<size_t>(hiddenSize);
 
                 const float prob = stableSigmoid(dotProduct(spanVec, entityVec, hiddenSize));
-                
+
                 spansOut.append(GlinerSpanCandidate{
                     .label = entityLabels.at(e),
                     .text = spanText,

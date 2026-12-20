@@ -9,8 +9,8 @@
 #include <QtCore/QTemporaryDir>
 #include <QtTest/QTest>
 #include <cmath>
-#include <cstdio>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -175,10 +175,8 @@ ByteVec wrapModel(const ByteVec& graph)
 ByteVec buildSyntheticEncoderOnnx()
 {
     ByteVec graph;
-    appendBytesField(graph, 1,
-                     makeNode("Cast", {"input_ids"}, {"ids_f"}, {makeIntAttribute("to", kOnnxFloat)}));
-    appendBytesField(graph, 1,
-                     makeNode("Cast", {"attention_mask"}, {"mask_f"}, {makeIntAttribute("to", kOnnxFloat)}));
+    appendBytesField(graph, 1, makeNode("Cast", {"input_ids"}, {"ids_f"}, {makeIntAttribute("to", kOnnxFloat)}));
+    appendBytesField(graph, 1, makeNode("Cast", {"attention_mask"}, {"mask_f"}, {makeIntAttribute("to", kOnnxFloat)}));
     appendBytesField(graph, 1, makeNode("Mul", {"ids_f", "mask_f"}, {"masked"}));
     appendBytesField(graph, 1, makeNode("Unsqueeze", {"masked", "axes_2"}, {"unsq"}));
     appendBytesField(graph, 1, makeNode("Mul", {"unsq", "scale_2"}, {"hidden_states"}));
@@ -218,8 +216,7 @@ ByteVec buildSyntheticCountEmbedOnnx()
 ByteVec buildSyntheticSpanRepOnnx()
 {
     ByteVec graph;
-    appendBytesField(graph, 1,
-                     makeNode("Cast", {"span_mask"}, {"mask_f"}, {makeIntAttribute("to", kOnnxFloat)}));
+    appendBytesField(graph, 1, makeNode("Cast", {"span_mask"}, {"mask_f"}, {makeIntAttribute("to", kOnnxFloat)}));
     appendBytesField(graph, 1, makeNode("Unsqueeze", {"mask_f", "axes_2"}, {"mask_u"}));
     appendBytesField(graph, 1, makeNode("Mul", {"mask_u", "span_scale"}, {"span_rep"}));
     appendStringField(graph, 2, "synthetic_span_rep");
@@ -237,10 +234,8 @@ ByteVec buildSyntheticSpanRepOnnx()
 ByteVec buildSyntheticBoundaryMarginalsOnnx()
 {
     ByteVec graph;
-    appendBytesField(graph, 1,
-                     makeNode("Cast", {"text_mask"}, {"tm_f"}, {makeIntAttribute("to", kOnnxFloat)}));
-    appendBytesField(graph, 1,
-                     makeNode("Cast", {"query_mask"}, {"qm_f"}, {makeIntAttribute("to", kOnnxFloat)}));
+    appendBytesField(graph, 1, makeNode("Cast", {"text_mask"}, {"tm_f"}, {makeIntAttribute("to", kOnnxFloat)}));
+    appendBytesField(graph, 1, makeNode("Cast", {"query_mask"}, {"qm_f"}, {makeIntAttribute("to", kOnnxFloat)}));
     appendBytesField(graph, 1, makeNode("Unsqueeze", {"tm_f", "axis_1"}, {"tm_u"}));
     appendBytesField(graph, 1, makeNode("Unsqueeze", {"qm_f", "axis_2"}, {"qm_u"}));
     appendBytesField(graph, 1, makeNode("Mul", {"qm_u", "tm_u"}, {"sim"}));
@@ -482,8 +477,7 @@ void Gliner2IntentParserTest::_testSyntheticBoundaryExtractorRoundTrip()
     QCOMPARE(engine.activeExecutionProvider(), QStringLiteral("CPUExecutionProvider"));
 
     // 10-word input proves GLiNER2.5 BoundaryExtractor extracts spans wider than GLiNER2's max_width=8.
-    const QString longUtterance =
-        QStringLiteral("move forward 20 meters move forward 20 meters move forward");
+    const QString longUtterance = QStringLiteral("move forward 20 meters move forward 20 meters move forward");
     GlinerClauseOutput out;
     QVERIFY2(engine.inferClause(longUtterance, Gliner2PostProcessor::intentLabels(),
                                 Gliner2PostProcessor::entityLabels(), out, &error),
@@ -563,23 +557,23 @@ void Gliner2IntentParserTest::_testGpuFallbackAndErrorHandling()
 
 void Gliner2IntentParserTest::_testAtomicAndEmergencyStopCommands()
 {
-    Gliner2IntentParser parser([](const QString& clause, const QStringList&, const QStringList&,
-                                  GlinerClauseOutput& out, QString*) -> bool {
-        const QString lower = clause.toLower();
-        if (lower.contains(QStringLiteral("acil durdur")) || lower.contains(QStringLiteral("emergency stop"))) {
-            out = makeClauseOutput(QStringLiteral("emergency stop"), 0.96f);
-            return true;
-        }
-        if (lower.contains(QStringLiteral("motorları çalıştır")) || lower == QStringLiteral("arm")) {
-            out = makeClauseOutput(QStringLiteral("arm"), 0.94f);
-            return true;
-        }
-        if (lower.contains(QStringLiteral("eve dön")) || lower.contains(QStringLiteral("return to launch"))) {
-            out = makeClauseOutput(QStringLiteral("return to launch"), 0.91f);
-            return true;
-        }
-        return false;
-    });
+    Gliner2IntentParser parser(
+        [](const QString& clause, const QStringList&, const QStringList&, GlinerClauseOutput& out, QString*) -> bool {
+            const QString lower = clause.toLower();
+            if (lower.contains(QStringLiteral("acil durdur")) || lower.contains(QStringLiteral("emergency stop"))) {
+                out = makeClauseOutput(QStringLiteral("emergency stop"), 0.96f);
+                return true;
+            }
+            if (lower.contains(QStringLiteral("motorları çalıştır")) || lower == QStringLiteral("arm")) {
+                out = makeClauseOutput(QStringLiteral("arm"), 0.94f);
+                return true;
+            }
+            if (lower.contains(QStringLiteral("eve dön")) || lower.contains(QStringLiteral("return to launch"))) {
+                out = makeClauseOutput(QStringLiteral("return to launch"), 0.91f);
+                return true;
+            }
+            return false;
+        });
 
     NluConfig cfg;
     cfg.confidenceThreshold = 0.6f;
@@ -594,7 +588,8 @@ void Gliner2IntentParserTest::_testAtomicAndEmergencyStopCommands()
     QCOMPARE(estopTr.intents.first().targetVehicleId, 7);
     QVERIFY(std::abs(estopTr.confidence - 0.96f) < 1e-5f);
 
-    const IntentParseResult armTr = parser.parse(QStringLiteral("motorları çalıştır"), makeVehicleState(false, false, 3));
+    const IntentParseResult armTr =
+        parser.parse(QStringLiteral("motorları çalıştır"), makeVehicleState(false, false, 3));
     QVERIFY(armTr.success);
     QCOMPARE(armTr.intents.size(), 1);
     QCOMPARE(armTr.intents.first().action, VoiceCommandAction::Arm);
@@ -608,38 +603,38 @@ void Gliner2IntentParserTest::_testAtomicAndEmergencyStopCommands()
 
 void Gliner2IntentParserTest::_testParameterizedCommands()
 {
-    Gliner2IntentParser parser([](const QString& clause, const QStringList&, const QStringList&,
-                                  GlinerClauseOutput& out, QString*) -> bool {
-        if (clause.contains(QStringLiteral("move forward"))) {
-            out = makeClauseOutput(QStringLiteral("move"), 0.92f,
-                                   {
-                                       {QStringLiteral("direction"), QStringLiteral("forward"), 5, 12, 0.90f},
-                                       {QStringLiteral("distance"), QStringLiteral("20 meters"), 13, 22, 0.88f},
-                                       {QStringLiteral("speed"), QStringLiteral("5 m/s"), 26, 31, 0.85f},
-                                   });
-            return true;
-        }
-        if (clause.contains(QStringLiteral("irtifayı"))) {
-            out = makeClauseOutput(QStringLiteral("change altitude"), 0.89f,
-                                   {{QStringLiteral("altitude"), QStringLiteral("25 metre"), 9, 17, 0.91f}});
-            return true;
-        }
-        if (clause.contains(QStringLiteral("heading"))) {
-            out = makeClauseOutput(QStringLiteral("change heading"), 0.87f,
-                                   {{QStringLiteral("heading"), QStringLiteral("90 degrees"), 15, 25, 0.90f}});
-            return true;
-        }
-        if (clause.contains(QStringLiteral("orbit"))) {
-            out = makeClauseOutput(QStringLiteral("orbit"), 0.90f,
-                                   {{QStringLiteral("distance"), QStringLiteral("30 meters"), 15, 24, 0.86f}});
-            return true;
-        }
-        if (clause.contains(QStringLiteral("waypoint"))) {
-            out = makeClauseOutput(QStringLiteral("go to waypoint"), 0.86f);
-            return true;
-        }
-        return false;
-    });
+    Gliner2IntentParser parser(
+        [](const QString& clause, const QStringList&, const QStringList&, GlinerClauseOutput& out, QString*) -> bool {
+            if (clause.contains(QStringLiteral("move forward"))) {
+                out = makeClauseOutput(QStringLiteral("move"), 0.92f,
+                                       {
+                                           {QStringLiteral("direction"), QStringLiteral("forward"), 5, 12, 0.90f},
+                                           {QStringLiteral("distance"), QStringLiteral("20 meters"), 13, 22, 0.88f},
+                                           {QStringLiteral("speed"), QStringLiteral("5 m/s"), 26, 31, 0.85f},
+                                       });
+                return true;
+            }
+            if (clause.contains(QStringLiteral("irtifayı"))) {
+                out = makeClauseOutput(QStringLiteral("change altitude"), 0.89f,
+                                       {{QStringLiteral("altitude"), QStringLiteral("25 metre"), 9, 17, 0.91f}});
+                return true;
+            }
+            if (clause.contains(QStringLiteral("heading"))) {
+                out = makeClauseOutput(QStringLiteral("change heading"), 0.87f,
+                                       {{QStringLiteral("heading"), QStringLiteral("90 degrees"), 15, 25, 0.90f}});
+                return true;
+            }
+            if (clause.contains(QStringLiteral("orbit"))) {
+                out = makeClauseOutput(QStringLiteral("orbit"), 0.90f,
+                                       {{QStringLiteral("distance"), QStringLiteral("30 meters"), 15, 24, 0.86f}});
+                return true;
+            }
+            if (clause.contains(QStringLiteral("waypoint"))) {
+                out = makeClauseOutput(QStringLiteral("go to waypoint"), 0.86f);
+                return true;
+            }
+            return false;
+        });
 
     NluConfig cfg;
     cfg.confidenceThreshold = 0.5f;
@@ -681,29 +676,29 @@ void Gliner2IntentParserTest::_testParameterizedCommands()
 
 void Gliner2IntentParserTest::_testMultiStepSequenceAndSingleClauseFallback()
 {
-    Gliner2IntentParser parser([](const QString& clause, const QStringList&, const QStringList&,
-                                  GlinerClauseOutput& out, QString*) -> bool {
-        const QString lower = clause.toLower();
-        if (lower == QStringLiteral("take off to 15 meters")) {
-            out = makeClauseOutput(QStringLiteral("takeoff"), 0.95f,
-                                   {{QStringLiteral("altitude"), QStringLiteral("15 meters"), 12, 21, 0.90f}});
-            return true;
-        }
-        if (lower == QStringLiteral("move forward 20 meters")) {
-            out = makeClauseOutput(QStringLiteral("move"), 0.78f,
-                                   {
-                                       {QStringLiteral("direction"), QStringLiteral("forward"), 5, 12, 0.91f},
-                                       {QStringLiteral("distance"), QStringLiteral("20 meters"), 13, 22, 0.89f},
-                                   });
-            return true;
-        }
-        // Single-clause fallback test: only full string succeeds
-        if (lower == QStringLiteral("return to launch and land home")) {
-            out = makeClauseOutput(QStringLiteral("return to launch"), 0.82f);
-            return true;
-        }
-        return false;
-    });
+    Gliner2IntentParser parser(
+        [](const QString& clause, const QStringList&, const QStringList&, GlinerClauseOutput& out, QString*) -> bool {
+            const QString lower = clause.toLower();
+            if (lower == QStringLiteral("take off to 15 meters")) {
+                out = makeClauseOutput(QStringLiteral("takeoff"), 0.95f,
+                                       {{QStringLiteral("altitude"), QStringLiteral("15 meters"), 12, 21, 0.90f}});
+                return true;
+            }
+            if (lower == QStringLiteral("move forward 20 meters")) {
+                out = makeClauseOutput(QStringLiteral("move"), 0.78f,
+                                       {
+                                           {QStringLiteral("direction"), QStringLiteral("forward"), 5, 12, 0.91f},
+                                           {QStringLiteral("distance"), QStringLiteral("20 meters"), 13, 22, 0.89f},
+                                       });
+                return true;
+            }
+            // Single-clause fallback test: only full string succeeds
+            if (lower == QStringLiteral("return to launch and land home")) {
+                out = makeClauseOutput(QStringLiteral("return to launch"), 0.82f);
+                return true;
+            }
+            return false;
+        });
 
     NluConfig cfg;
     cfg.confidenceThreshold = 0.5f;
@@ -728,18 +723,18 @@ void Gliner2IntentParserTest::_testMultiStepSequenceAndSingleClauseFallback()
 
 void Gliner2IntentParserTest::_testOodAndLowConfidenceRejection()
 {
-    Gliner2IntentParser parser([](const QString& clause, const QStringList&, const QStringList&,
-                                  GlinerClauseOutput& out, QString*) -> bool {
-        if (clause.contains(QStringLiteral("weather"))) {
-            out.intentScores = {
-                {QStringLiteral("out of domain"), 0.92f},
-                {QStringLiteral("hold"), 0.30f},
-            };
+    Gliner2IntentParser parser(
+        [](const QString& clause, const QStringList&, const QStringList&, GlinerClauseOutput& out, QString*) -> bool {
+            if (clause.contains(QStringLiteral("weather"))) {
+                out.intentScores = {
+                    {QStringLiteral("out of domain"), 0.92f},
+                    {QStringLiteral("hold"), 0.30f},
+                };
+                return true;
+            }
+            out = makeClauseOutput(QStringLiteral("arm"), 0.42f);
             return true;
-        }
-        out = makeClauseOutput(QStringLiteral("arm"), 0.42f);
-        return true;
-    });
+        });
 
     NluConfig cfg;
     cfg.confidenceThreshold = 0.6f;
@@ -757,12 +752,12 @@ void Gliner2IntentParserTest::_testOodAndLowConfidenceRejection()
 
 void Gliner2IntentParserTest::_testGoalExpanderIntegrationAndIdempotency()
 {
-    Gliner2IntentParser parser([](const QString&, const QStringList&, const QStringList&, GlinerClauseOutput& out,
-                                  QString*) -> bool {
-        out = makeClauseOutput(QStringLiteral("orbit"), 0.91f,
-                               {{QStringLiteral("distance"), QStringLiteral("30 meters"), 15, 24, 0.89f}});
-        return true;
-    });
+    Gliner2IntentParser parser(
+        [](const QString&, const QStringList&, const QStringList&, GlinerClauseOutput& out, QString*) -> bool {
+            out = makeClauseOutput(QStringLiteral("orbit"), 0.91f,
+                                   {{QStringLiteral("distance"), QStringLiteral("30 meters"), 15, 24, 0.89f}});
+            return true;
+        });
 
     NluConfig cfg;
     cfg.confidenceThreshold = 0.5f;
@@ -823,8 +818,8 @@ void Gliner2IntentParserTest::_testOptionalRealModelSmoke()
             for (const MissionIntent& intent : res.intents) {
                 summary.append(intent.displaySummary);
             }
-            std::fprintf(stdout, "BENCH | %-52s | ok=%d | conf=%.4f | ms=%3lld | %s\n",
-                         qUtf8Printable(utterance), res.success ? 1 : 0, static_cast<double>(res.confidence),
+            std::fprintf(stdout, "BENCH | %-52s | ok=%d | conf=%.4f | ms=%3lld | %s\n", qUtf8Printable(utterance),
+                         res.success ? 1 : 0, static_cast<double>(res.confidence),
                          static_cast<long long>(res.inferenceTimeMs),
                          qUtf8Printable(res.success ? summary.join(QStringLiteral(" -> ")) : res.errorMessage));
             std::fflush(stdout);

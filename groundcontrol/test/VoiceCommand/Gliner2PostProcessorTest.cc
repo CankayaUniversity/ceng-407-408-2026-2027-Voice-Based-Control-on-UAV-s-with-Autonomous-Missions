@@ -19,8 +19,7 @@ VehicleStateSnapshot makeVehicleState(int vehicleId = 1)
     return state;
 }
 
-GlinerClauseOutput makeOutput(const QString& intentLabel, float score,
-                              const QList<GlinerSpanCandidate>& spans = {})
+GlinerClauseOutput makeOutput(const QString& intentLabel, float score, const QList<GlinerSpanCandidate>& spans = {})
 {
     return GlinerClauseOutput{
         .intentScores = {{.label = intentLabel, .score = score}},
@@ -205,11 +204,30 @@ void Gliner2PostProcessorTest::_testSchemaAndSpanNms()
 
     // Span NMS: filter < minScore, ignore NaN, drop overlaps, keep adjacent [0,5) and [5,10).
     const QList<GlinerSpanCandidate> spans{
-        {.label = QStringLiteral("distance"), .text = QStringLiteral("20 m"), .charStart = 0, .charEnd = 5, .score = 0.60f},
-        {.label = QStringLiteral("altitude"), .text = QStringLiteral("20 m"), .charStart = 0, .charEnd = 5, .score = 0.90f},
-        {.label = QStringLiteral("direction"), .text = QStringLiteral("left"), .charStart = 5, .charEnd = 9, .score = 0.75f},
-        {.label = QStringLiteral("speed"), .text = QStringLiteral("5 m/s"), .charStart = 10, .charEnd = 15, .score = 0.20f},
-        {.label = QStringLiteral("heading"), .text = QStringLiteral("90°"), .charStart = 16, .charEnd = 19,
+        {.label = QStringLiteral("distance"),
+         .text = QStringLiteral("20 m"),
+         .charStart = 0,
+         .charEnd = 5,
+         .score = 0.60f},
+        {.label = QStringLiteral("altitude"),
+         .text = QStringLiteral("20 m"),
+         .charStart = 0,
+         .charEnd = 5,
+         .score = 0.90f},
+        {.label = QStringLiteral("direction"),
+         .text = QStringLiteral("left"),
+         .charStart = 5,
+         .charEnd = 9,
+         .score = 0.75f},
+        {.label = QStringLiteral("speed"),
+         .text = QStringLiteral("5 m/s"),
+         .charStart = 10,
+         .charEnd = 15,
+         .score = 0.20f},
+        {.label = QStringLiteral("heading"),
+         .text = QStringLiteral("90°"),
+         .charStart = 16,
+         .charEnd = 19,
          .score = std::numeric_limits<float>::quiet_NaN()},
     };
 
@@ -252,11 +270,14 @@ void Gliner2PostProcessorTest::_testBuildIntentAllActions()
         QVERIFY(bare.intent.parameters.isEmpty());
         QCOMPARE(bare.intent.displaySummary, QStringLiteral("Take off"));
 
-        const ClauseConversionResult withAlt = Gliner2PostProcessor::buildIntent(
-            makeOutput(QStringLiteral("takeoff"), 0.91f,
-                       {{.label = QStringLiteral("altitude"), .text = QStringLiteral("15 metre"), .charStart = 0,
-                         .charEnd = 8, .score = 0.85f}}),
-            state, 0.5f);
+        const ClauseConversionResult withAlt =
+            Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("takeoff"), 0.91f,
+                                                         {{.label = QStringLiteral("altitude"),
+                                                           .text = QStringLiteral("15 metre"),
+                                                           .charStart = 0,
+                                                           .charEnd = 8,
+                                                           .score = 0.85f}}),
+                                              state, 0.5f);
         QVERIFY(withAlt.success);
         QCOMPARE(withAlt.intent.parameters.value(VoiceCommandParam::altitude()).toDouble(), 15.0);
         QCOMPARE(withAlt.intent.displaySummary, QStringLiteral("Take off to 15 m"));
@@ -264,11 +285,14 @@ void Gliner2PostProcessorTest::_testBuildIntentAllActions()
 
     // ChangeAltitude.
     {
-        const ClauseConversionResult res = Gliner2PostProcessor::buildIntent(
-            makeOutput(QStringLiteral("change altitude"), 0.88f,
-                       {{.label = QStringLiteral("altitude"), .text = QStringLiteral("yirmi beş metre"),
-                         .charStart = 0, .charEnd = 15, .score = 0.80f}}),
-            state, 0.5f);
+        const ClauseConversionResult res =
+            Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("change altitude"), 0.88f,
+                                                         {{.label = QStringLiteral("altitude"),
+                                                           .text = QStringLiteral("yirmi beş metre"),
+                                                           .charStart = 0,
+                                                           .charEnd = 15,
+                                                           .score = 0.80f}}),
+                                              state, 0.5f);
         QVERIFY(res.success);
         QCOMPARE(res.intent.action, VoiceCommandAction::ChangeAltitude);
         QCOMPARE(res.intent.parameters.value(VoiceCommandParam::altitude()).toDouble(), 25.0);
@@ -277,11 +301,14 @@ void Gliner2PostProcessorTest::_testBuildIntentAllActions()
 
     // ChangeHeading.
     {
-        const ClauseConversionResult res = Gliner2PostProcessor::buildIntent(
-            makeOutput(QStringLiteral("change heading"), 0.87f,
-                       {{.label = QStringLiteral("heading"), .text = QStringLiteral("90 derece"), .charStart = 0,
-                         .charEnd = 9, .score = 0.81f}}),
-            state, 0.5f);
+        const ClauseConversionResult res =
+            Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("change heading"), 0.87f,
+                                                         {{.label = QStringLiteral("heading"),
+                                                           .text = QStringLiteral("90 derece"),
+                                                           .charStart = 0,
+                                                           .charEnd = 9,
+                                                           .score = 0.81f}}),
+                                              state, 0.5f);
         QVERIFY(res.success);
         QCOMPARE(res.intent.action, VoiceCommandAction::ChangeHeading);
         QCOMPARE(res.intent.parameters.value(VoiceCommandParam::heading()).toDouble(), 90.0);
@@ -290,17 +317,26 @@ void Gliner2PostProcessorTest::_testBuildIntentAllActions()
 
     // Move with direction, distance, optional speed.
     {
-        const ClauseConversionResult res = Gliner2PostProcessor::buildIntent(
-            makeOutput(QStringLiteral("move"), 0.93f,
-                       {
-                           {.label = QStringLiteral("direction"), .text = QStringLiteral("kuzeye"), .charStart = 0,
-                            .charEnd = 6, .score = 0.88f},
-                           {.label = QStringLiteral("distance"), .text = QStringLiteral("30 metre"), .charStart = 7,
-                            .charEnd = 15, .score = 0.86f},
-                           {.label = QStringLiteral("speed"), .text = QStringLiteral("18 km/h"), .charStart = 16,
-                            .charEnd = 23, .score = 0.78f},
-                       }),
-            state, 0.5f);
+        const ClauseConversionResult res =
+            Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("move"), 0.93f,
+                                                         {
+                                                             {.label = QStringLiteral("direction"),
+                                                              .text = QStringLiteral("kuzeye"),
+                                                              .charStart = 0,
+                                                              .charEnd = 6,
+                                                              .score = 0.88f},
+                                                             {.label = QStringLiteral("distance"),
+                                                              .text = QStringLiteral("30 metre"),
+                                                              .charStart = 7,
+                                                              .charEnd = 15,
+                                                              .score = 0.86f},
+                                                             {.label = QStringLiteral("speed"),
+                                                              .text = QStringLiteral("18 km/h"),
+                                                              .charStart = 16,
+                                                              .charEnd = 23,
+                                                              .score = 0.78f},
+                                                         }),
+                                              state, 0.5f);
         QVERIFY(res.success);
         QCOMPARE(res.intent.action, VoiceCommandAction::Move);
         QCOMPARE(res.intent.parameters.value(VoiceCommandParam::direction()).toString(), QStringLiteral("north"));
@@ -311,17 +347,26 @@ void Gliner2PostProcessorTest::_testBuildIntentAllActions()
 
     // Orbit with optional radius, altitude, speed.
     {
-        const ClauseConversionResult res = Gliner2PostProcessor::buildIntent(
-            makeOutput(QStringLiteral("orbit"), 0.89f,
-                       {
-                           {.label = QStringLiteral("distance"), .text = QStringLiteral("50 m"), .charStart = 0,
-                            .charEnd = 4, .score = 0.82f},
-                           {.label = QStringLiteral("altitude"), .text = QStringLiteral("20 m"), .charStart = 5,
-                            .charEnd = 9, .score = 0.80f},
-                           {.label = QStringLiteral("speed"), .text = QStringLiteral("4 m/s"), .charStart = 10,
-                            .charEnd = 15, .score = 0.75f},
-                       }),
-            state, 0.5f);
+        const ClauseConversionResult res =
+            Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("orbit"), 0.89f,
+                                                         {
+                                                             {.label = QStringLiteral("distance"),
+                                                              .text = QStringLiteral("50 m"),
+                                                              .charStart = 0,
+                                                              .charEnd = 4,
+                                                              .score = 0.82f},
+                                                             {.label = QStringLiteral("altitude"),
+                                                              .text = QStringLiteral("20 m"),
+                                                              .charStart = 5,
+                                                              .charEnd = 9,
+                                                              .score = 0.80f},
+                                                             {.label = QStringLiteral("speed"),
+                                                              .text = QStringLiteral("4 m/s"),
+                                                              .charStart = 10,
+                                                              .charEnd = 15,
+                                                              .score = 0.75f},
+                                                         }),
+                                              state, 0.5f);
         QVERIFY(res.success);
         QCOMPARE(res.intent.action, VoiceCommandAction::Orbit);
         QCOMPARE(res.intent.parameters.value(VoiceCommandParam::distance()).toDouble(), 50.0);
@@ -332,15 +377,21 @@ void Gliner2PostProcessorTest::_testBuildIntentAllActions()
 
     // GotoWaypoint with optional altitude and speed.
     {
-        const ClauseConversionResult res = Gliner2PostProcessor::buildIntent(
-            makeOutput(QStringLiteral("go to waypoint"), 0.85f,
-                       {
-                           {.label = QStringLiteral("altitude"), .text = QStringLiteral("40 m"), .charStart = 0,
-                            .charEnd = 4, .score = 0.80f},
-                           {.label = QStringLiteral("speed"), .text = QStringLiteral("6 m/s"), .charStart = 5,
-                            .charEnd = 10, .score = 0.77f},
-                       }),
-            state, 0.5f);
+        const ClauseConversionResult res =
+            Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("go to waypoint"), 0.85f,
+                                                         {
+                                                             {.label = QStringLiteral("altitude"),
+                                                              .text = QStringLiteral("40 m"),
+                                                              .charStart = 0,
+                                                              .charEnd = 4,
+                                                              .score = 0.80f},
+                                                             {.label = QStringLiteral("speed"),
+                                                              .text = QStringLiteral("6 m/s"),
+                                                              .charStart = 5,
+                                                              .charEnd = 10,
+                                                              .score = 0.77f},
+                                                         }),
+                                              state, 0.5f);
         QVERIFY(res.success);
         QCOMPARE(res.intent.action, VoiceCommandAction::GotoWaypoint);
         QCOMPARE(res.intent.parameters.value(VoiceCommandParam::altitude()).toDouble(), 40.0);
@@ -404,59 +455,73 @@ void Gliner2PostProcessorTest::_testInvalidAndMissingParamsRejection()
     const VehicleStateSnapshot state = makeVehicleState(1);
 
     // ChangeAltitude missing altitude / non-positive altitude.
-    QVERIFY(!Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("change altitude"), 0.90f), state, 0.5f)
-                 .success);
-    QVERIFY(!Gliner2PostProcessor::buildIntent(
-                 makeOutput(QStringLiteral("change altitude"), 0.90f,
-                            {{.label = QStringLiteral("altitude"), .text = QStringLiteral("-5 m"), .charStart = 0,
-                              .charEnd = 4, .score = 0.80f}}),
-                 state, 0.5f)
+    QVERIFY(
+        !Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("change altitude"), 0.90f), state, 0.5f).success);
+    QVERIFY(!Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("change altitude"), 0.90f,
+                                                          {{.label = QStringLiteral("altitude"),
+                                                            .text = QStringLiteral("-5 m"),
+                                                            .charStart = 0,
+                                                            .charEnd = 4,
+                                                            .score = 0.80f}}),
+                                               state, 0.5f)
                  .success);
 
     // ChangeHeading missing heading / out of range.
-    QVERIFY(!Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("change heading"), 0.90f), state, 0.5f)
-                 .success);
-    QVERIFY(!Gliner2PostProcessor::buildIntent(
-                 makeOutput(QStringLiteral("change heading"), 0.90f,
-                            {{.label = QStringLiteral("heading"), .text = QStringLiteral("400 deg"), .charStart = 0,
-                              .charEnd = 7, .score = 0.80f}}),
-                 state, 0.5f)
+    QVERIFY(
+        !Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("change heading"), 0.90f), state, 0.5f).success);
+    QVERIFY(!Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("change heading"), 0.90f,
+                                                          {{.label = QStringLiteral("heading"),
+                                                            .text = QStringLiteral("400 deg"),
+                                                            .charStart = 0,
+                                                            .charEnd = 7,
+                                                            .score = 0.80f}}),
+                                               state, 0.5f)
                  .success);
 
     // Move missing direction or distance.
-    QVERIFY(!Gliner2PostProcessor::buildIntent(
-                 makeOutput(QStringLiteral("move"), 0.90f,
-                            {{.label = QStringLiteral("distance"), .text = QStringLiteral("10 m"), .charStart = 0,
-                              .charEnd = 4, .score = 0.80f}}),
-                 state, 0.5f)
+    QVERIFY(!Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("move"), 0.90f,
+                                                          {{.label = QStringLiteral("distance"),
+                                                            .text = QStringLiteral("10 m"),
+                                                            .charStart = 0,
+                                                            .charEnd = 4,
+                                                            .score = 0.80f}}),
+                                               state, 0.5f)
                  .success);
-    QVERIFY(!Gliner2PostProcessor::buildIntent(
-                 makeOutput(QStringLiteral("move"), 0.90f,
-                            {{.label = QStringLiteral("direction"), .text = QStringLiteral("left"), .charStart = 0,
-                              .charEnd = 4, .score = 0.80f}}),
-                 state, 0.5f)
+    QVERIFY(!Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("move"), 0.90f,
+                                                          {{.label = QStringLiteral("direction"),
+                                                            .text = QStringLiteral("left"),
+                                                            .charStart = 0,
+                                                            .charEnd = 4,
+                                                            .score = 0.80f}}),
+                                               state, 0.5f)
                  .success);
 
     // Orbit radius out of [1.0, 1000.0].
-    QVERIFY(!Gliner2PostProcessor::buildIntent(
-                 makeOutput(QStringLiteral("orbit"), 0.90f,
-                            {{.label = QStringLiteral("distance"), .text = QStringLiteral("0.5 m"), .charStart = 0,
-                              .charEnd = 5, .score = 0.80f}}),
-                 state, 0.5f)
+    QVERIFY(!Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("orbit"), 0.90f,
+                                                          {{.label = QStringLiteral("distance"),
+                                                            .text = QStringLiteral("0.5 m"),
+                                                            .charStart = 0,
+                                                            .charEnd = 5,
+                                                            .score = 0.80f}}),
+                                               state, 0.5f)
                  .success);
-    QVERIFY(!Gliner2PostProcessor::buildIntent(
-                 makeOutput(QStringLiteral("orbit"), 0.90f,
-                            {{.label = QStringLiteral("distance"), .text = QStringLiteral("2 km"), .charStart = 0,
-                              .charEnd = 4, .score = 0.80f}}),
-                 state, 0.5f)
+    QVERIFY(!Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("orbit"), 0.90f,
+                                                          {{.label = QStringLiteral("distance"),
+                                                            .text = QStringLiteral("2 km"),
+                                                            .charStart = 0,
+                                                            .charEnd = 4,
+                                                            .score = 0.80f}}),
+                                               state, 0.5f)
                  .success);
 
     // Takeoff with invalid altitude span rejected.
-    QVERIFY(!Gliner2PostProcessor::buildIntent(
-                 makeOutput(QStringLiteral("takeoff"), 0.90f,
-                            {{.label = QStringLiteral("altitude"), .text = QStringLiteral("-10 m"), .charStart = 0,
-                              .charEnd = 5, .score = 0.80f}}),
-                 state, 0.5f)
+    QVERIFY(!Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("takeoff"), 0.90f,
+                                                          {{.label = QStringLiteral("altitude"),
+                                                            .text = QStringLiteral("-10 m"),
+                                                            .charStart = 0,
+                                                            .charEnd = 5,
+                                                            .score = 0.80f}}),
+                                               state, 0.5f)
                  .success);
 }
 
@@ -465,11 +530,14 @@ void Gliner2PostProcessorTest::_testTargetVehicleIdIsolation()
     const VehicleStateSnapshot state = makeVehicleState(3);
 
     // Extracted vehicle_id sets top-level targetVehicleId, NEVER inside parameters (ADR-0019).
-    const ClauseConversionResult extracted = Gliner2PostProcessor::buildIntent(
-        makeOutput(QStringLiteral("hold"), 0.92f,
-                   {{.label = QStringLiteral("vehicle_id"), .text = QStringLiteral("iki numaralı araç"),
-                     .charStart = 0, .charEnd = 17, .score = 0.85f}}),
-        state, 0.5f);
+    const ClauseConversionResult extracted =
+        Gliner2PostProcessor::buildIntent(makeOutput(QStringLiteral("hold"), 0.92f,
+                                                     {{.label = QStringLiteral("vehicle_id"),
+                                                       .text = QStringLiteral("iki numaralı araç"),
+                                                       .charStart = 0,
+                                                       .charEnd = 17,
+                                                       .score = 0.85f}}),
+                                          state, 0.5f);
     QVERIFY(extracted.success);
     QCOMPARE(extracted.intent.targetVehicleId, 2);
     QVERIFY(!extracted.intent.parameters.contains(QStringLiteral("targetVehicleId")));

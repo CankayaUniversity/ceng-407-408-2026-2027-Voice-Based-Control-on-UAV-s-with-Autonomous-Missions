@@ -157,7 +157,7 @@ IntentParseResult Gliner2IntentParser::parse(const QString& transcript, const Ve
         qCDebug(Gliner2IntentParserLog) << "Multi-clause evaluation failed (" << evaluation.errorMessage
                                         << "); retrying full transcript as a single clause.";
         const SequenceEvalResult singleFallback = _evaluateClauses({trimmed}, vehicleState);
-        
+
         if (singleFallback.success) {
             evaluation = singleFallback;
         }

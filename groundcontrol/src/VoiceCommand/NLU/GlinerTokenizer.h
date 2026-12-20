@@ -6,7 +6,6 @@
 #include <QtCore/QSet>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
-
 #include <cstdint>
 #include <vector>
 
@@ -68,7 +67,9 @@ public:
     void clear();
 
     bool isLoaded() const { return _loaded; }
+
     ModelType modelType() const { return _modelType; }
+
     int vocabSize() const { return static_cast<int>(_tokenToId.size()); }
 
     /// Returns the vocabulary ID for an exact token string, or -1 if absent.

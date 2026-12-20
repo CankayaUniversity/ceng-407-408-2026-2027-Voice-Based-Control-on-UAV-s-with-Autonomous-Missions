@@ -4,7 +4,6 @@
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonParseError>
-
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -195,7 +194,7 @@ QStringList mergeAllOccurrencesOfPair(const QStringList& symbols, const QString&
     QStringList merged;
     merged.reserve(symbols.size());
     int i = 0;
-    
+
     while (i < symbols.size()) {
         if (i + 1 < symbols.size() && symbols.at(i) == left && symbols.at(i + 1) == right) {
             merged.append(left + right);
@@ -324,8 +323,9 @@ bool GlinerTokenizer::loadFromFile(const QString& tokenizerJsonPath, QString* er
 
     QFile file(tokenizerJsonPath);
     if (!file.open(QIODevice::ReadOnly)) {
-        setError(errorOut, QStringLiteral("Failed to open tokenizer.json at '%1': %2")
-                               .arg(tokenizerJsonPath, file.errorString()));
+        setError(
+            errorOut,
+            QStringLiteral("Failed to open tokenizer.json at '%1': %2").arg(tokenizerJsonPath, file.errorString()));
         return false;
     }
 
@@ -441,21 +441,21 @@ bool GlinerTokenizer::_parseAddedTokens(const QJsonArray& addedTokensArray)
 
         const QJsonObject entry = entryVal.toObject();
         const QString content = entry.value(QStringLiteral("content")).toString();
-        
+
         if (content.isEmpty() || !entry.contains(QStringLiteral("id"))) {
             continue;
         }
-        
+
         const int64_t id = static_cast<int64_t>(entry.value(QStringLiteral("id")).toInteger(kMissingTokenId));
-        
+
         if (id < 0) {
             continue;
         }
-        
+
         _addedTokens.insert(content, id);
         _tokenToId.insert(content, id);
         _idToToken.insert(id, content);
-        
+
         if (entry.value(QStringLiteral("special")).toBool(false)) {
             _specialTokens.insert(content);
         }
@@ -562,8 +562,8 @@ bool GlinerTokenizer::_parseWordPieceModel(const QJsonObject& modelObject, QStri
 
     _modelType = ModelType::WordPiece;
     _prependMetaspace = false;
-    _continuingSubwordPrefix = modelObject.value(QStringLiteral("continuing_subword_prefix"))
-                                   .toString(QStringLiteral("##"));
+    _continuingSubwordPrefix =
+        modelObject.value(QStringLiteral("continuing_subword_prefix")).toString(QStringLiteral("##"));
     _maxInputCharsPerWord = modelObject.value(QStringLiteral("max_input_chars_per_word")).toInt(kDefaultMaxWordChars);
 
     for (auto it = vocabObj.constBegin(); it != vocabObj.constEnd(); ++it) {
@@ -780,8 +780,8 @@ QList<GlinerTextToken> GlinerTokenizer::_encodeWordPieceWord(const RawWordSpan& 
         QString matchedPiece;
 
         while (end > start) {
-            const QString candidate =
-                (start > 0) ? (_continuingSubwordPrefix + normalized.mid(start, end - start)) : normalized.mid(start, end - start);
+            const QString candidate = (start > 0) ? (_continuingSubwordPrefix + normalized.mid(start, end - start))
+                                                  : normalized.mid(start, end - start);
             const auto it = _tokenToId.constFind(candidate);
 
             if (it != _tokenToId.constEnd()) {
@@ -810,7 +810,7 @@ QList<GlinerTextToken> GlinerTokenizer::_encodeBpeWord(const RawWordSpan& word, 
 {
     QStringList symbols;
     const int len = static_cast<int>(normalized.size());
-    
+
     for (int i = 0; i < len; i += charStepAt(normalized, i)) {
         symbols.append(normalized.mid(i, charStepAt(normalized, i)));
     }
@@ -855,8 +855,7 @@ void GlinerTokenizer::_appendControlToken(std::vector<int64_t>& ids, const QStri
 {
     if (token == QStringLiteral("(") || token == QStringLiteral(")")) {
         const std::vector<int64_t> encoded = encodeTextOnly(token);
-        const bool hasUnk = std::any_of(encoded.cbegin(), encoded.cend(),
-                                        [this](int64_t id) { return id == _unkId; });
+        const bool hasUnk = std::any_of(encoded.cbegin(), encoded.cend(), [this](int64_t id) { return id == _unkId; });
 
         if (!encoded.empty() && !hasUnk) {
             ids.insert(ids.end(), encoded.cbegin(), encoded.cend());
@@ -995,14 +994,14 @@ GlinerTokenizedInput GlinerTokenizer::encodeSchemaAndText(const QString& text, c
     // GLiNER2 appends a terminal period token when input text lacks sentence-ending punctuation.
     if (!words.isEmpty()) {
         const QString& lastWord = words.last().text;
-        const bool hasTerminalPunct =
-            lastWord == QLatin1StringView(".") || lastWord == QLatin1StringView("!") || lastWord == QLatin1StringView("?");
+        const bool hasTerminalPunct = lastWord == QLatin1StringView(".") || lastWord == QLatin1StringView("!") ||
+                                      lastWord == QLatin1StringView("?");
 
         if (!hasTerminalPunct) {
             const std::vector<int64_t> dotTokens = encodeTextOnly(QStringLiteral("."));
-            const bool hasUnk = std::any_of(dotTokens.cbegin(), dotTokens.cend(),
-                                            [this](int64_t id) { return id == _unkId; });
-                                            
+            const bool hasUnk =
+                std::any_of(dotTokens.cbegin(), dotTokens.cend(), [this](int64_t id) { return id == _unkId; });
+
             if (!dotTokens.empty() && !hasUnk) {
                 result.inputIds.insert(result.inputIds.end(), dotTokens.cbegin(), dotTokens.cend());
             }
