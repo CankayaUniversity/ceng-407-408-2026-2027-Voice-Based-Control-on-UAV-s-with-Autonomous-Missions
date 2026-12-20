@@ -122,6 +122,24 @@ function(_qgc_resolve_onnxruntime_root _out_root_dir _out_include_dir _out_lib_d
             message(FATAL_ERROR "QGC OnnxRuntime: Unsupported Windows architecture (64-bit required). "
                 "Set QGC_ONNXRUNTIME_ROOT manually.")
         endif()
+    elseif(APPLE AND NOT IOS)
+        list(LENGTH CMAKE_OSX_ARCHITECTURES _osx_arch_count)
+        if(_osx_arch_count GREATER 1)
+            set(_ort_variant "osx-universal2")
+            set(_ort_filename "onnxruntime-osx-universal2-${QGC_ONNXRUNTIME_VERSION}.zip")
+            set(_ort_hash "SHA256=b5033fb68b907fb31b80f9735f4d97270de5a1958f3234f5ffd09ee6ae0d0191")
+        elseif(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64" OR (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$"))
+            set(_ort_variant "osx-x86_64")
+            set(_ort_filename "onnxruntime-osx-x86_64-${QGC_ONNXRUNTIME_VERSION}.zip")
+            set(_ort_hash "SHA256=cef42f2a4fca3b23dd16914ead36229adc7d5c119d563aaa12cc5d1e9177f93d")
+        elseif(CMAKE_OSX_ARCHITECTURES STREQUAL "arm64" OR (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$"))
+            set(_ort_variant "osx-arm64")
+            set(_ort_filename "onnxruntime-osx-arm64-${QGC_ONNXRUNTIME_VERSION}.zip")
+            set(_ort_hash "SHA256=d9e5c0c79929e201f5b8eb095e6809a91ce78be9866a1bca0dfab7e20b40ae40")
+        else()
+            message(FATAL_ERROR "QGC OnnxRuntime: Unsupported macOS processor '${CMAKE_SYSTEM_PROCESSOR}'. "
+                "Set QGC_ONNXRUNTIME_ROOT manually.")
+        endif()
     else()
         message(FATAL_ERROR "QGC OnnxRuntime: Unsupported platform '${CMAKE_SYSTEM_NAME}' (${CMAKE_SYSTEM_PROCESSOR}). "
             "Set QGC_ONNXRUNTIME_ROOT manually.")
@@ -245,6 +263,20 @@ function(qgc_deploy_onnxruntime_runtime target)
             )
             add_dependencies(${target} ${_stage_target})
             install(FILES ${_ort_runtime_files} DESTINATION "${CMAKE_INSTALL_BINDIR}")
+        endif()
+    elseif(APPLE AND NOT IOS)
+        file(GLOB _ort_runtime_files LIST_DIRECTORIES false "${QGC_ONNXRUNTIME_LIB_DIR}/libonnxruntime*.dylib")
+        if(_ort_runtime_files)
+            add_custom_target(${_stage_target}
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${target}>"
+                COMMAND cp -a ${_ort_runtime_files} "$<TARGET_FILE_DIR:${target}>/"
+                COMMENT "Staging ONNX Runtime dylibs for ${target}"
+                VERBATIM
+            )
+            add_dependencies(${target} ${_stage_target})
+            set_property(TARGET ${target} APPEND PROPERTY BUILD_RPATH "@loader_path")
+            set_property(TARGET ${target} APPEND PROPERTY INSTALL_RPATH "@loader_path")
+            install(FILES ${_ort_runtime_files} DESTINATION "${CMAKE_INSTALL_LIBDIR}")
         endif()
     else()
         file(GLOB _ort_runtime_files LIST_DIRECTORIES false "${QGC_ONNXRUNTIME_LIB_DIR}/libonnxruntime*.so*")
