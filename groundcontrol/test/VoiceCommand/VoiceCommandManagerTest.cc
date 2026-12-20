@@ -1142,6 +1142,8 @@ void VoiceCommandManagerTest::_testNluSettingsHotSwapAndFallback()
 {
     ignoreLogMessage("VoiceCommand.IntentParserFactory", QtWarningMsg,
                      QRegularExpression(QStringLiteral("Requested NLU engine type .*")));
+    ignoreLogMessage("VoiceCommand.Gliner2IntentParser", QtWarningMsg,
+                     QRegularExpression(QStringLiteral("Failed to initialize GLiNER2 ONNX engine:.*")));
 
     VoiceCommandManager* manager = VoiceCommandManager::instance();
     VoiceCommandSettings* settings = SettingsManager::instance()->voiceCommandSettings();

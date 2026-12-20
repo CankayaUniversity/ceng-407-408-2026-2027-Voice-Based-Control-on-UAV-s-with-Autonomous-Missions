@@ -154,7 +154,14 @@ void NluParserInfrastructureTest::_testFactoryCreate()
     QVERIFY(byEmptyPath != nullptr);
     QCOMPARE(byEmptyPath->engineType(), NluEngineType::Deterministic);
 
+#ifdef QGC_ENABLE_NLU_ONNX
+    auto gliner = IntentParserFactory::create(NluEngineType::OnnxGliner);
+    QVERIFY(gliner != nullptr);
+    QCOMPARE(gliner->engineType(), NluEngineType::OnnxGliner);
+    QCOMPARE(gliner->backendName(), QStringLiteral("gliner2-onnx"));
+#else
     QVERIFY(IntentParserFactory::create(NluEngineType::OnnxGliner) == nullptr);
+#endif
     QVERIFY(IntentParserFactory::create(NluEngineType::CTranslate2) == nullptr);
     QVERIFY(IntentParserFactory::create(NluEngineType::LlamaCpp) == nullptr);
     QVERIFY(IntentParserFactory::create(NluEngineType::Custom) == nullptr);
