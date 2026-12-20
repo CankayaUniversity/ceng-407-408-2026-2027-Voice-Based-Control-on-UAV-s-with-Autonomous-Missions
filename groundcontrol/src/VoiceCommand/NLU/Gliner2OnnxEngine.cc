@@ -436,9 +436,9 @@ bool Gliner2OnnxEngine::initialize(const NluConfig& config, QString* errorOut)
     }
 
     try {
+        Ort::Env& env = sharedOrtEnv();
         Ort::SessionOptions options =
             OnnxRuntimeHelper::createSessionOptions(config.resolvedThreadCount(), config.useGpu, &_activeProvider);
-        Ort::Env& env = sharedOrtEnv();
 
         _encoderSession = std::make_unique<Ort::Session>(env, toOrtPath(files.encoderPath).c_str(), options);
         if (!files.classifierPath.isEmpty()) {
