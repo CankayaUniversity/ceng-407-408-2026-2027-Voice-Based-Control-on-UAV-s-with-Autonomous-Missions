@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "Commands/Commands.h"
+#include "Commands/EmergencyStopCommand.h"
 #include "Commands/VoiceCommandFactory.h"
 #include "Commands/VoiceCommandInterface.h"
 #include "Fact.h"
@@ -160,6 +161,36 @@ void VoiceCommandInterfaceTest::_testArmDisarmTransition()
     QVERIFY(!disarm->checkPostCondition(vehicle()));
     QVERIFY(disarm->execute(vehicle()));
     QTRY_VERIFY_WITH_TIMEOUT(disarm->checkPostCondition(vehicle()), 5000);
+}
+
+void VoiceCommandInterfaceTest::_testEmergencyStop()
+{
+    auto emergencyStop = makeVoiceCommand(makeIntent(VoiceCommandAction::EmergencyStop, {}, vehicle()->id()));
+    QVERIFY(dynamic_cast<EmergencyStopCommand*>(emergencyStop.get()) != nullptr);
+
+    QString reason;
+    QVERIFY(!emergencyStop->checkPreCondition(nullptr, &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is not available"));
+
+    reason.clear();
+    QVERIFY(!emergencyStop->checkPreCondition(vehicle(), &reason));
+    QCOMPARE(reason, QStringLiteral("Vehicle is already disarmed"));
+    QVERIFY(!emergencyStop->execute(vehicle()));
+
+    auto arm = makeVoiceCommand(makeIntent(VoiceCommandAction::Arm, {}, vehicle()->id()));
+    QVERIFY(arm->execute(vehicle()));
+    QTRY_VERIFY_WITH_TIMEOUT(arm->checkPostCondition(vehicle()), 5000);
+
+    QVERIFY(emergencyStop->checkPreCondition(vehicle()));
+
+    vehicle()->_setFlying(true);
+    QVERIFY(emergencyStop->checkPreCondition(vehicle()));
+    QVERIFY(!emergencyStop->checkPostCondition(vehicle()));
+    QVERIFY(emergencyStop->execute(vehicle()));
+    QVERIFY(!emergencyStop->execute(vehicle()));
+    QTRY_VERIFY_WITH_TIMEOUT(emergencyStop->checkPostCondition(vehicle()), 5000);
+    QVERIFY(!vehicle()->armed());
+    QVERIFY(!emergencyStop->isFailed(vehicle()));
 }
 
 void VoiceCommandInterfaceTest::_testJustInTimePreconditions()

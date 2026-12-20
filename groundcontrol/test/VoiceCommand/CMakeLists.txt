@@ -6,6 +6,10 @@ target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
         DeterministicMatcherTest.cc
         DeterministicMatcherTest.h
+        Gliner2PostProcessorTest.cc
+        Gliner2PostProcessorTest.h
+        GlinerTokenizerTest.cc
+        GlinerTokenizerTest.h
         GoalExpanderTest.cc
         GoalExpanderTest.h
         MissionIntentTest.cc
@@ -32,6 +36,8 @@ add_qgc_test(SttEngineTest LABELS Unit Utilities)
 add_qgc_test(MissionIntentTest LABELS Unit Utilities)
 add_qgc_test(GoalExpanderTest LABELS Unit Utilities)
 add_qgc_test(DeterministicMatcherTest LABELS Unit Utilities)
+add_qgc_test(GlinerTokenizerTest LABELS Unit Utilities)
+add_qgc_test(Gliner2PostProcessorTest LABELS Unit Utilities)
 add_qgc_test(NluModelManagerTest LABELS Unit Utilities)
 add_qgc_test(NluParserInfrastructureTest LABELS Unit Utilities)
 add_qgc_test(VoiceCommandInterfaceTest LABELS Unit Vehicle)
@@ -47,6 +53,16 @@ if(QGC_ENABLE_ONNXRUNTIME)
     )
     
     add_qgc_test(OnnxRuntimeSmokeTest LABELS Unit Utilities)
+endif()
+
+if(QGC_ENABLE_NLU_ONNX)
+    target_sources(${CMAKE_PROJECT_NAME}
+        PRIVATE
+            Gliner2IntentParserTest.cc
+            Gliner2IntentParserTest.h
+    )
+
+    add_qgc_test(Gliner2IntentParserTest LABELS Unit Utilities)
 endif()
 
 if(QGC_ENABLE_STT_ONNX)

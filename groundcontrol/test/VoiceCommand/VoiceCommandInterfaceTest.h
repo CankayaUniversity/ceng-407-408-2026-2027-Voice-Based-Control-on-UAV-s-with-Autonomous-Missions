@@ -11,6 +11,7 @@ private slots:
     void _testFactory();
     void _testFutureActionRegistration();
     void _testArmDisarmTransition();
+    void _testEmergencyStop();
     void _testJustInTimePreconditions();
     void _testGuidedChangeAckSelection();
     void _testAltitude();

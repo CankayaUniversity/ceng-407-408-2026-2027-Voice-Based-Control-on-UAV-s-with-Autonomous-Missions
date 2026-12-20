@@ -9,6 +9,9 @@
 #include <optional>
 
 #include "DeterministicMatcher.h"
+#ifdef QGC_ENABLE_NLU_ONNX
+#include "Gliner2IntentParser.h"
+#endif
 #include "NluModelResolver.h"
 #include "QGCLoggingCategory.h"
 
@@ -161,10 +164,14 @@ std::unique_ptr<IntentParserInterface> IntentParserFactory::create(NluEngineType
             return std::make_unique<DeterministicMatcher>();
 
         case NluEngineType::OnnxGliner:
+#ifdef QGC_ENABLE_NLU_ONNX
+            return std::make_unique<Gliner2IntentParser>();
+#else
             qCWarning(IntentParserFactoryLog)
-                << "Requested NLU engine type OnnxGliner is not yet registered; backend implementation is pending.";
+                << "Requested NLU engine type OnnxGliner is unavailable; rebuild with -DQGC_ENABLE_NLU_ONNX=ON.";
 
             return nullptr;
+#endif
 
         case NluEngineType::CTranslate2:
             qCWarning(IntentParserFactoryLog)

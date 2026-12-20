@@ -6,6 +6,7 @@
 #include "ChangeAltitudeCommand.h"
 #include "ChangeHeadingCommand.h"
 #include "DisarmCommand.h"
+#include "EmergencyStopCommand.h"
 #include "HoldCommand.h"
 #include "LandCommand.h"
 #include "MoveCommand.h"
@@ -36,6 +37,7 @@ CommandRegistry::CommandRegistry()
     _builders.emplace(VoiceCommandAction::ChangeAltitude, makeCommandBuilder<ChangeAltitudeCommand>());
     _builders.emplace(VoiceCommandAction::ChangeHeading, makeCommandBuilder<ChangeHeadingCommand>());
     _builders.emplace(VoiceCommandAction::Move, makeCommandBuilder<MoveCommand>());
+    _builders.emplace(VoiceCommandAction::EmergencyStop, makeCommandBuilder<EmergencyStopCommand>());
 }
 
 CommandRegistry& CommandRegistry::instance()

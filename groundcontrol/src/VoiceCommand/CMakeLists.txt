@@ -17,6 +17,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         Commands/Commands.h
         Commands/DisarmCommand.cc
         Commands/DisarmCommand.h
+        Commands/EmergencyStopCommand.cc
+        Commands/EmergencyStopCommand.h
         Commands/HoldCommand.cc
         Commands/HoldCommand.h
         Commands/LandCommand.cc
@@ -33,6 +35,10 @@ target_sources(${CMAKE_PROJECT_NAME}
         Commands/VoiceCommandInterface.h
         NLU/DeterministicMatcher.cc
         NLU/DeterministicMatcher.h
+        NLU/Gliner2PostProcessor.cc
+        NLU/Gliner2PostProcessor.h
+        NLU/GlinerTokenizer.cc
+        NLU/GlinerTokenizer.h
         NLU/GoalExpander.cc
         NLU/GoalExpander.h
         NLU/IntentParserFactory.cc
@@ -46,6 +52,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         NLU/NluService.h
         NLU/NluWorker.cc
         NLU/NluWorker.h
+        NLU/SlotNormalizer.cc
+        NLU/SlotNormalizer.h
         ConfirmationQueue.cc
         ConfirmationQueue.h
         Execution/VoiceCommandExecutor.cc
@@ -119,6 +127,13 @@ if(QGC_ENABLE_ONNXRUNTIME)
             QGC_ENABLE_ONNXRUNTIME=1
     )
     if(QGC_ENABLE_NLU_ONNX)
+        target_sources(${CMAKE_PROJECT_NAME}
+            PRIVATE
+                NLU/Gliner2IntentParser.cc
+                NLU/Gliner2IntentParser.h
+                NLU/Gliner2OnnxEngine.cc
+                NLU/Gliner2OnnxEngine.h
+        )
         target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE QGC_ENABLE_NLU_ONNX=1)
     endif()
     if(QGC_ENABLE_STT_ONNX)
