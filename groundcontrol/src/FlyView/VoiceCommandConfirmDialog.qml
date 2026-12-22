@@ -39,7 +39,6 @@ Item {
             readonly property var _intents:       _voiceManager ? _voiceManager.pendingIntents : []
             readonly property var _enabledStates: _voiceManager ? _voiceManager.pendingIntentEnabled : []
             readonly property int _activeCount:   _voiceManager ? _voiceManager.activePendingIntentCount : 0
-            readonly property bool _navigation: _voiceManager ? _voiceManager.hasNavigationGoal : false
             readonly property string _transcript: _voiceManager ? _voiceManager.pendingTranscript : ""
             readonly property bool _hasPending:   _voiceManager ? _voiceManager.hasPendingConfirmation : false
 
@@ -233,7 +232,6 @@ Item {
 
                             MouseArea {
                                 id:           stepMouse
-                                enabled:      !confirmDialog._navigation
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape:  Qt.PointingHandCursor
@@ -245,13 +243,6 @@ Item {
                             }
                         }
                     }
-                }
-
-                QGCLabel {
-                    Layout.fillWidth: true
-                    visible: confirmDialog._navigation
-                    wrapMode: Text.WordWrap
-                    text: qsTr("Approve or reject all navigation steps together. Navigation holds flight altitude. Orbit continues until you switch modes.")
                 }
 
                 RowLayout {

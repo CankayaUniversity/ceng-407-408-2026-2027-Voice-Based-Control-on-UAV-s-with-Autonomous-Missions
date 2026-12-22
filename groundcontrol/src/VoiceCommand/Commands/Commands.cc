@@ -121,6 +121,16 @@ void Command::dispatched(Vehicle* vehicle)
     _dispatched = true;
 }
 
+void Command::resetDispatch()
+{
+    QObject::disconnect(_ackConnection);
+    _awaitingAck = false;
+    _ackAccepted = false;
+    _ackFailed = false;
+    _dispatched = false;
+    _vehicle.clear();
+}
+
 void Command::pauseIfFlying(Vehicle* vehicle) const
 {
     if (dispatchedTo(vehicle) && vehicle->flying() && vehicle->supports() && vehicle->supports()->pauseVehicle()) {

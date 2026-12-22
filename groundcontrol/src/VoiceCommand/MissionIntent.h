@@ -43,6 +43,8 @@ struct VoiceCommandActionMetadata
 
 namespace VoiceCommandParam {
 
+inline constexpr double defaultOrbitRadiusM = 10.0;
+
 inline QString waypointNumber()
 {
     return QStringLiteral("waypointNumber");
@@ -139,6 +141,7 @@ public:
     QString errorMessage;
     float confidence = 1.0f;
     qint64 inferenceTimeMs = 0;
+    bool hasGeneratedSteps = false;  ///< Keep generated prerequisites and their goals together during confirmation.
 
     bool operator==(const IntentParseResult&) const = default;
 };

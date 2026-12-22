@@ -30,6 +30,11 @@ public:
     /// Validates static intent parameters before execution; overridden by parameterized commands.
     virtual bool hasValidParameters() const { return true; }
 
+    bool checkSequencePreCondition(Vehicle* vehicle, bool, QString* reason = nullptr) const override
+    {
+        return checkAvailable(vehicle, reason);
+    }
+
     /// Returns true if a tracked MAVLink command ACK reported failure after dispatch.
     bool isFailed(Vehicle* vehicle) const override;
 
@@ -60,6 +65,9 @@ protected:
 
     /// Records the vehicle to which this command was dispatched.
     void dispatched(Vehicle* vehicle);
+
+    /// Roll back a synchronous dispatch failure before the queue attempts cancellation.
+    void resetDispatch();
 
     /// Pauses an active airborne maneuver via vehicle->pauseVehicle() if supported and still flying.
     void pauseIfFlying(Vehicle* vehicle) const;

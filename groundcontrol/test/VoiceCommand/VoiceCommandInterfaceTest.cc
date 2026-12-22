@@ -43,7 +43,12 @@ class AckProbeCommand final : public Command
 public:
     AckProbeCommand() : Command(MissionIntent{}) {}
 
+    using Command::acknowledgedBy;
+    using Command::dispatched;
+    using Command::dispatchedTo;
     using Command::guidedChangeAckCommand;
+    using Command::resetDispatch;
+    using Command::watchForAck;
 
     bool checkPreCondition(Vehicle*, QString* = nullptr) const override { return false; }
 
@@ -200,6 +205,24 @@ void VoiceCommandInterfaceTest::_testGuidedChangeAckSelection()
 
     Vehicle apmVehicle(MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_TYPE_QUADROTOR);
     QCOMPARE(AckProbeCommand::guidedChangeAckCommand(&apmVehicle), MAV_CMD_ENUM_END);
+}
+
+void VoiceCommandInterfaceTest::_testDispatchRollback()
+{
+    AckProbeCommand command;
+    auto* target = vehicle();
+    command.dispatched(target);
+    command.watchForAck(target, MAV_CMD_DO_REPOSITION);
+    QVERIFY(command.dispatchedTo(target));
+    QVERIFY(!command.acknowledgedBy(target));
+
+    command.resetDispatch();
+    QVERIFY(!command.dispatchedTo(target));
+    command.dispatched(target);
+    QVERIFY(command.acknowledgedBy(target));
+    emit target->mavCommandResult(target->id(), target->defaultComponentId(), MAV_CMD_DO_REPOSITION, MAV_RESULT_DENIED,
+                                  Vehicle::MavCmdResultCommandResultOnly);
+    QVERIFY(!command.isFailed(target));
 }
 
 void VoiceCommandInterfaceTest::_testAltitude()

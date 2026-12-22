@@ -6,10 +6,11 @@
 #include "ChangeAltitudeCommand.h"
 #include "ChangeHeadingCommand.h"
 #include "DisarmCommand.h"
+#include "GoToWaypointCommand.h"
 #include "HoldCommand.h"
 #include "LandCommand.h"
 #include "MoveCommand.h"
-#include "NavigationCommand.h"
+#include "OrbitCommand.h"
 #include "ReturnToLaunchCommand.h"
 #include "TakeoffCommand.h"
 
@@ -37,8 +38,8 @@ CommandRegistry::CommandRegistry()
     _builders.emplace(VoiceCommandAction::ChangeAltitude, makeCommandBuilder<ChangeAltitudeCommand>());
     _builders.emplace(VoiceCommandAction::ChangeHeading, makeCommandBuilder<ChangeHeadingCommand>());
     _builders.emplace(VoiceCommandAction::Move, makeCommandBuilder<MoveCommand>());
-    _builders.emplace(VoiceCommandAction::GotoWaypoint, makeCommandBuilder<NavigationCommand>());
-    _builders.emplace(VoiceCommandAction::Orbit, makeCommandBuilder<NavigationCommand>());
+    _builders.emplace(VoiceCommandAction::GotoWaypoint, makeCommandBuilder<GoToWaypointCommand>());
+    _builders.emplace(VoiceCommandAction::Orbit, makeCommandBuilder<OrbitCommand>());
 }
 
 CommandRegistry& CommandRegistry::instance()

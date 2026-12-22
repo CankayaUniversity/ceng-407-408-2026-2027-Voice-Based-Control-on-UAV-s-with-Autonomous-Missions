@@ -17,7 +17,7 @@ class ConfirmationQueue : public QObject
 public:
     explicit ConfirmationQueue(QObject* parent = nullptr);
 
-    void setPending(const QList<MissionIntent>& intents, const QString& transcript);
+    void setPending(const QList<MissionIntent>& intents, const QString& transcript, bool groupSteps = false);
     void toggle(int index);
     void clear();
 
@@ -38,5 +38,6 @@ signals:
 private:
     QList<MissionIntent> _intents;
     QList<bool> _enabled;
+    bool _groupSteps = false;
     QString _transcript;
 };

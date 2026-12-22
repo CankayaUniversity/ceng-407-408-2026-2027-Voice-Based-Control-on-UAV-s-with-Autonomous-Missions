@@ -98,7 +98,12 @@ void GoalExpanderTest::_testCompositeGoalsStateTransitions()
 
         QCOMPARE(fromDisarmed.at(2).action, goalAction);
         QCOMPARE(fromDisarmed.at(2).targetVehicleId, 4);
-        QCOMPARE(fromDisarmed.at(2).parameters, goal.parameters);
+        auto expected = goal.parameters;
+        if (goalAction == VoiceCommandAction::Orbit) {
+            expected.insert(VoiceCommandParam::distance(), 10.0);
+            QVERIFY(fromDisarmed.at(2).displaySummary.contains(QStringLiteral("radius 10 m")));
+        }
+        QCOMPARE(fromDisarmed.at(2).parameters, expected);
         QVERIFY(!fromDisarmed.at(2).displaySummary.isEmpty());
 
         // Armed & on ground -> [Takeoff(10m), Goal]

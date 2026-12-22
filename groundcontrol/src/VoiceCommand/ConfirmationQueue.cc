@@ -4,8 +4,9 @@
 
 ConfirmationQueue::ConfirmationQueue(QObject* parent) : QObject(parent) {}
 
-void ConfirmationQueue::setPending(const QList<MissionIntent>& intents, const QString& transcript)
+void ConfirmationQueue::setPending(const QList<MissionIntent>& intents, const QString& transcript, bool groupSteps)
 {
+    _groupSteps = groupSteps;
     _intents = intents;
     _enabled = QList<bool>(_intents.size(), true);
     _transcript = transcript;
@@ -18,7 +19,12 @@ void ConfirmationQueue::toggle(int index)
         return;
     }
 
-    _enabled[index] = !_enabled[index];
+    // Never leave an automatically inserted arm or takeoff selected without its goal.
+    if (_groupSteps) {
+        _enabled.fill(!_enabled.at(index));
+    } else {
+        _enabled[index] = !_enabled[index];
+    }
     emit changed();
 }
 

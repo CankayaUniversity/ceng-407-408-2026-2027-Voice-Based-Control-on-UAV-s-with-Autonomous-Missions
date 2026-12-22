@@ -2,9 +2,7 @@
 
 #include "AudioCapture.h"
 #include "AudioDeviceManager.h"
-#include "Commands/NavigationCommand.h"
 #include "Execution/VoiceCommandExecutor.h"
-#include "NLU/GoalExpander.h"
 #include "MultiVehicleManager.h"
 #include "NLU/NluService.h"
 #include "PttShortcutHandler.h"
@@ -12,8 +10,6 @@
 #include "STT/SttService.h"
 #include "Vehicle.h"
 #include "VoiceCommandSettings.h"
-
-#include <algorithm>
 
 QGC_LOGGING_CATEGORY(VoiceCommandManagerLog, "VoiceCommand.VoiceCommandManager")
 
@@ -245,17 +241,9 @@ int VoiceCommandManager::activePendingIntentCount() const
     return _confirmationQueue->activeCount();
 }
 
-bool VoiceCommandManager::hasNavigationGoal() const
-{
-    const auto& selected = _confirmationQueue->intents();
-    return std::any_of(selected.cbegin(), selected.cend(), [](const MissionIntent& intent) {
-        return intent.isCompositeGoal();
-    });
-}
-
 void VoiceCommandManager::togglePendingIntent(int index)
 {
-    if (_sessionState != SessionState::Confirming || hasNavigationGoal()) {
+    if (_sessionState != SessionState::Confirming) {
         return;
     }
 
@@ -272,39 +260,6 @@ void VoiceCommandManager::approvePendingCommand()
     if (approved.isEmpty()) {
         qCDebug(VoiceCommandManagerLog) << "Approval ignored: no active voice command steps selected";
         return;
-    }
-
-    // Validate the entire navigation sequence before any synthesized arm or takeoff.
-    if (hasNavigationGoal()) {
-        auto* manager = MultiVehicleManager::instance();
-        Vehicle* vehicle = manager ? manager->activeVehicle() : nullptr;
-        QString reason;
-        for (const auto& step : approved) {
-            if (!vehicle || step.targetVehicleId != vehicle->id()) {
-                reason = tr("Active vehicle changed or unavailable. Repeat the command.");
-                break;
-            }
-            if (!step.isCompositeGoal()) {
-                if (!makeVoiceCommand(step)) {
-                    reason = tr("Unsupported step or invalid parameters in navigation sequence.");
-                    break;
-                }
-                continue;
-            }
-            if (step.action == VoiceCommandAction::Orbit && &step != &approved.last()) {
-                reason = tr("Continuous orbit must be the last step.");
-                break;
-            }
-            QGeoCoordinate target;
-            if (!NavigationCommand(step).resolveTarget(vehicle, target, &reason)) {
-                break;
-            }
-        }
-        if (!reason.isEmpty()) {
-            rejectPendingCommand();
-            emit voiceCommandWarning(reason);
-            return;
-        }
     }
 
     qCDebug(VoiceCommandManagerLog) << "Operator approved" << approved.size() << "of"
@@ -727,22 +682,8 @@ void VoiceCommandManager::_onIntentParsingFinished(const IntentParseResult& pars
         return;
     }
 
-    IntentParseResult expanded = parsed;
-    expanded.intents = GoalExpander::expandIntents(parsed.intents, _vehicleStateSnapshot());
-    for (auto& step : expanded.intents) {
-        if (step.action == VoiceCommandAction::Orbit) {
-            if (!step.parameters.contains(VoiceCommandParam::distance())) {
-                step.parameters.insert(VoiceCommandParam::distance(), NavigationCommand::defaultRadiusM);
-            }
-            step.displaySummary.clear();
-            step.displaySummary = GoalExpander::formatDisplaySummary(step);
-            if (!step.parameters.contains(VoiceCommandParam::waypointNumber())) {
-                step.displaySummary += tr(" around current position");
-            }
-        }
-    }
-    _confirmationQueue->setPending(expanded.intents, expanded.rawTranscript);
+    _confirmationQueue->setPending(parsed.intents, parsed.rawTranscript, parsed.hasGeneratedSteps);
     _setSessionState(SessionState::Confirming);
 
-    emit commandConfirmationRequested(expanded);
+    emit commandConfirmationRequested(parsed);
 }

@@ -110,15 +110,16 @@ QString formatOrbitSummary(const MissionIntent& intent)
     QString summary = QStringLiteral("Orbit");
     if (intent.parameters.contains(VoiceCommandParam::waypointNumber())) {
         summary += QStringLiteral(" waypoint %1").arg(intent.parameters.value(VoiceCommandParam::waypointNumber()).toInt());
+    } else {
+        summary += QStringLiteral(" around current position");
     }
 
     if (altitude.has_value()) {
         summary += QStringLiteral(" at %1 m").arg(formatNumber(*altitude));
     }
 
-    if (radius.has_value()) {
-        summary += QStringLiteral(" (radius %1 m)").arg(formatNumber(*radius));
-    }
+    summary +=
+        QStringLiteral(" (radius %1 m)").arg(formatNumber(radius.value_or(VoiceCommandParam::defaultOrbitRadiusM)));
 
     if (speed.has_value()) {
         summary += QStringLiteral(" at %1 m/s").arg(formatNumber(*speed));
@@ -325,7 +326,11 @@ void GoalExpander::_expandAirborneCompositeGoal(const MissionIntent& intent, Veh
         projectedState.isFlying = true;
     }
 
-    outSequence.append(copyWithResolvedSummary(intent));
+    MissionIntent goal = intent;
+    if (goal.action == VoiceCommandAction::Orbit && !goal.parameters.contains(VoiceCommandParam::distance())) {
+        goal.parameters.insert(VoiceCommandParam::distance(), VoiceCommandParam::defaultOrbitRadiusM);
+    }
+    outSequence.append(copyWithResolvedSummary(goal));
 }
 
 void GoalExpander::_applyProjectedStateEffect(const MissionIntent& intent, VehicleStateSnapshot& projectedState)
