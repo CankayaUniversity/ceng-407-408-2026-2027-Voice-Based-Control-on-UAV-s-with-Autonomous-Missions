@@ -27,8 +27,6 @@ target_sources(${CMAKE_PROJECT_NAME}
         Commands/GoToWaypointCommand.h
         Commands/OrbitCommand.cc
         Commands/OrbitCommand.h
-        Commands/NavigationCommand.cc
-        Commands/NavigationCommand.h
         Commands/ReturnToLaunchCommand.cc
         Commands/ReturnToLaunchCommand.h
         Commands/TakeoffCommand.cc

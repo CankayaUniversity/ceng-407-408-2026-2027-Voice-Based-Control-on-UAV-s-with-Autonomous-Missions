@@ -1,16 +1,22 @@
 #pragma once
 
-#include "NavigationCommand.h"
+#include <QGeoCoordinate>
 
-class GoToWaypointCommand final : public NavigationCommand
+#include "Commands.h"
+
+class GoToWaypointCommand final : public Command
 {
 public:
-    using NavigationCommand::NavigationCommand;
+    using Command::Command;
+
     bool hasValidParameters() const override;
+    bool checkSequencePreCondition(Vehicle* vehicle, bool isLast, QString* reason = nullptr) const override;
+    bool checkPreCondition(Vehicle* vehicle, QString* reason = nullptr) const override;
+    bool execute(Vehicle* vehicle) override;
+    bool checkPostCondition(Vehicle* vehicle) const override;
     bool isCompleted(Vehicle* vehicle) const override;
+    void cancel(Vehicle* vehicle) override;
 
 private:
-    MAV_CMD commandId() const override { return MAV_CMD_DO_REPOSITION; }
-
-    bool dispatch(Vehicle* vehicle) override;
+    QGeoCoordinate _target;
 };

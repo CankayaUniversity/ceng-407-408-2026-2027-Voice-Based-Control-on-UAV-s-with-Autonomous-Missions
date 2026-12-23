@@ -682,7 +682,7 @@ void VoiceCommandManager::_onIntentParsingFinished(const IntentParseResult& pars
         return;
     }
 
-    _confirmationQueue->setPending(parsed.intents, parsed.rawTranscript, parsed.hasGeneratedSteps);
+    _confirmationQueue->setPending(parsed.intents, parsed.rawTranscript);
     _setSessionState(SessionState::Confirming);
 
     emit commandConfirmationRequested(parsed);

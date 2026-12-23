@@ -53,6 +53,7 @@ MissionIntent makeSynthesizedIntent(VoiceCommandAction action, const QString& su
         .parameters = parameters,
         .targetVehicleId = targetVehicleId,
         .displaySummary = summary,
+        .generatedPrerequisite = true,
     };
 }
 
@@ -226,6 +227,39 @@ QList<MissionIntent> GoalExpander::expand(const QList<MissionIntent>& rawIntents
         }
     }
 
+    // Track the generated steps that established each projected flight state.
+    // Later goals share the same takeoff until landing or disarming ends that flight.
+    qsizetype arm = -1;
+    qsizetype takeoff = -1;
+    for (qsizetype i = 0; i < expanded.size(); ++i) {
+        auto& step = expanded[i];
+        step.prerequisiteIndex = -1;
+        switch (step.action) {
+            case VoiceCommandAction::Arm:
+                arm = step.generatedPrerequisite ? i : -1;
+                break;
+            case VoiceCommandAction::Takeoff:
+                if (step.generatedPrerequisite) {
+                    step.prerequisiteIndex = arm;
+                    takeoff = i;
+                }
+                break;
+            case VoiceCommandAction::Disarm:
+            case VoiceCommandAction::EmergencyStop:
+                arm = -1;
+                [[fallthrough]];
+            case VoiceCommandAction::Land:
+            case VoiceCommandAction::ReturnToLaunch:
+                takeoff = -1;
+                break;
+            case VoiceCommandAction::GotoWaypoint:
+            case VoiceCommandAction::Orbit:
+                step.prerequisiteIndex = takeoff;
+                break;
+            default:
+                break;
+        }
+    }
     return expanded;
 }
 

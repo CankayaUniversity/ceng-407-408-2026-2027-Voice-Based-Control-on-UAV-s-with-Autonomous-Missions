@@ -127,9 +127,7 @@ void NluWorker::parseIntent(const QString& transcript, const VehicleStateSnapsho
         res.errorMessage = QStringLiteral("Parsed intent confidence below threshold");
     }
     if (res.success) {
-        const auto rawCount = res.intents.size();
         res.intents = GoalExpander::expandIntents(res.intents, state);
-        res.hasGeneratedSteps = res.intents.size() > rawCount;
     }
     emit intentParsingFinished(res);
 }

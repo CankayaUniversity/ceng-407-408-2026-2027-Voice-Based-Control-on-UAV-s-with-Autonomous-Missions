@@ -50,6 +50,9 @@ void DeterministicMatcherTest::_testWaypointAndOrbit()
         QCOMPARE(orbit.parameters.value(VoiceCommandParam::distance()).toDouble(), 12.5);
         QCOMPARE(orbit.displaySummary, QStringLiteral("Orbit waypoint 3 (radius 12.5 m)"));
     }
+    const auto minimum = matcher.parse(QStringLiteral("orbit with a radius of 1 meter"));
+    QVERIFY(minimum.success);
+    QCOMPARE(minimum.intents.first().parameters.value(VoiceCommandParam::distance()).toDouble(), 1.0);
     const auto simple = matcher.parse(QStringLiteral("Go to waypoint 2 then orbit"));
     QVERIFY(simple.success);
     QCOMPARE(simple.intents.size(), 2);
@@ -57,6 +60,8 @@ void DeterministicMatcherTest::_testWaypointAndOrbit()
     for (const QString& phrase : {QStringLiteral("go to waypoint"), QStringLiteral("go to waypoint 0"),
                                   QStringLiteral("go to waypoint 1.5"), QStringLiteral("orbit waypoint zero"),
                                   QStringLiteral("orbit -5 meters"), QStringLiteral("arm then orbit 0 meters"),
+                                  QStringLiteral("arm then orbit 0.99 meters"),
+                                  QStringLiteral("orbit waypoint 2 with a radius of 0.5 meters"),
                                   QStringLiteral("orbit waypoint 999999999999"), QStringLiteral("orbit waypoint 2 please")}) {
         const auto result = matcher.parse(phrase);
         QVERIFY2(!result.success, qPrintable(phrase));

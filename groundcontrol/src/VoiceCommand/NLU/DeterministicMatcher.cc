@@ -4,7 +4,6 @@
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QHash>
 #include <QtCore/QRegularExpression>
-#include <cmath>
 
 namespace {
 
@@ -53,7 +52,7 @@ bool matchGoal(const QString& clause, int vehicleId, QList<MissionIntent>& inten
     }
     if (!isWaypoint && match.hasCaptured(2)) {
         const double radius = match.captured(2).replace(',', '.').toDouble();
-        if (!std::isfinite(radius) || radius <= 0) {
+        if (!VoiceCommandParam::isValidOrbitRadius(radius)) {
             return false;
         }
         goal.parameters.insert(VoiceCommandParam::distance(), radius);

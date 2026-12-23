@@ -735,7 +735,7 @@ void VoiceCommandManagerTest::_testNavigationExpansion()
 {
     VoiceCommandManager* manager = VoiceCommandManager::instance();
     QSignalSpy approved(manager, &VoiceCommandManager::commandApproved);
-    manager->_onTranscriptionFinished({true, QStringLiteral("go to waypoint 2 then orbit"), 0.95f, 10, {}});
+    manager->_onTranscriptionFinished({true, QStringLiteral("go to waypoint 2 and orbit"), 0.95f, 10, {}});
     QTRY_VERIFY_WITH_TIMEOUT(manager->hasPendingConfirmation(), 1000);
     const auto& steps = manager->pendingIntents();
     QCOMPARE(steps.size(), 4);
@@ -745,13 +745,18 @@ void VoiceCommandManagerTest::_testNavigationExpansion()
     QCOMPARE(steps[3].action, VoiceCommandAction::Orbit);
     QCOMPARE(steps[3].parameters.value(VoiceCommandParam::distance()).toDouble(), 10.0);
     QVERIFY(steps[3].displaySummary.contains(QStringLiteral("radius 10 m")));
-    manager->togglePendingIntent(2);
-    QCOMPARE(manager->activePendingIntentCount(), 0);
-    manager->togglePendingIntent(2);
-    QCOMPARE(manager->activePendingIntentCount(), 4);
+    QVERIFY(steps[0].generatedPrerequisite);
+    QVERIFY(steps[1].generatedPrerequisite);
+    QVERIFY(!steps[2].generatedPrerequisite);
+    QVERIFY(!steps[3].generatedPrerequisite);
+    manager->togglePendingIntent(3);
+    QCOMPARE(manager->pendingIntentEnabledVariant(), QVariantList({true, true, true, false}));
+    QCOMPARE(manager->activePendingIntentCount(), 3);
+    const auto expected = steps.mid(0, 3);
     QSignalSpy warning(manager, &VoiceCommandManager::voiceCommandWarning);
     manager->approvePendingCommand();
     QCOMPARE(approved.count(), 1);
+    QCOMPARE(approved.first().first().value<QList<MissionIntent>>(), expected);
     QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Idle, 1000);
     QCOMPARE(warning.count(), 1);
     QCOMPARE(warning.first().first().toString(), QStringLiteral("Vehicle is not available"));

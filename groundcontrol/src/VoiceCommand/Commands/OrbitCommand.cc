@@ -20,8 +20,9 @@ bool OrbitCommand::hasValidParameters() const
             return false;
         }
     }
-    return (!params.contains(VoiceCommandParam::waypointNumber()) || validWaypointNumber()) &&
-           std::isfinite(radius()) && radius() >= 1.0;
+    return (!params.contains(VoiceCommandParam::waypointNumber()) ||
+            CommandHelpers::validWaypointNumber(_intent.parameters.value(VoiceCommandParam::waypointNumber()))) &&
+           VoiceCommandParam::isValidOrbitRadius(radius());
 }
 
 bool OrbitCommand::checkSequencePreCondition(Vehicle* vehicle, bool isLast, QString* reason) const
@@ -29,12 +30,13 @@ bool OrbitCommand::checkSequencePreCondition(Vehicle* vehicle, bool isLast, QStr
     if (!isLast) {
         return failPreCondition(reason, QStringLiteral("Continuous orbit must be the last step"));
     }
-    return NavigationCommand::checkSequencePreCondition(vehicle, isLast, reason);
+    QGeoCoordinate target;
+    return resolveTarget(vehicle, target, reason);
 }
 
 bool OrbitCommand::resolveTarget(Vehicle* vehicle, QGeoCoordinate& target, QString* reason) const
 {
-    if (!NavigationCommand::resolveTarget(vehicle, target, reason)) {
+    if (!resolveGuidedTarget(vehicle, target, radius(), reason)) {
         return false;
     }
     if (!vehicle->supports()->orbitMode()) {
@@ -47,10 +49,30 @@ bool OrbitCommand::resolveTarget(Vehicle* vehicle, QGeoCoordinate& target, QStri
     return true;
 }
 
-bool OrbitCommand::dispatch(Vehicle* vehicle)
+bool OrbitCommand::checkPreCondition(Vehicle* vehicle, QString* reason) const
 {
+    if (!checkSequencePreCondition(vehicle, true, reason)) {
+        return false;
+    }
+    return (vehicle->armed() && vehicle->flying()) ||
+           failPreCondition(reason, QStringLiteral("Navigation requires an armed, flying vehicle"));
+}
+
+bool OrbitCommand::execute(Vehicle* vehicle)
+{
+    if (_dispatched || !resolveTarget(vehicle, _target, nullptr) || !vehicle->armed() || !vehicle->flying() ||
+        vehicle->isMavCommandPending(vehicle->defaultComponentId(), MAV_CMD_DO_ORBIT)) {
+        return false;
+    }
+    dispatched(vehicle);
+    watchForAck(vehicle, MAV_CMD_DO_ORBIT);
     vehicle->guidedModeOrbit(_target, radius(), _target.altitude());
     return true;
+}
+
+bool OrbitCommand::checkPostCondition(Vehicle* vehicle) const
+{
+    return acknowledgedBy(vehicle);
 }
 
 bool OrbitCommand::isCompleted(Vehicle* vehicle) const
@@ -63,4 +85,10 @@ bool OrbitCommand::isCompleted(Vehicle* vehicle) const
     return vehicle->orbitActive() && circle && circle->center().isValid() &&
            circle->center().distanceTo(_target) <= 2.0 &&
            std::abs(circle->radius()->rawValue().toDouble() - radius()) < 0.1;
+}
+
+void OrbitCommand::cancel(Vehicle* vehicle)
+{
+    Command::cancel(vehicle);
+    pauseIfFlying(vehicle);
 }

@@ -5,8 +5,13 @@
 
 #include "VoiceCommandInterface.h"
 
+class QGeoCoordinate;
+
 /// Shared parameter validation and vehicle limit helpers for built-in voice commands.
 namespace CommandHelpers {
+/// Checks the one-based QGC mission item number.
+bool validWaypointNumber(const QVariant& value);
+
 /// Returns true if value converts to a finite number strictly greater than 0 and at most maxValue.
 bool positiveNumberInRange(const QVariant& value, double maxValue);
 
@@ -53,6 +58,9 @@ protected:
 
     /// Verifies checkAvailable() plus guided-mode capability and firmware plugin availability.
     bool checkGuided(Vehicle* vehicle, QString* reason) const;
+
+    /// Resolve a mission item or the current position at flight altitude, including guided distance limits.
+    bool resolveGuidedTarget(Vehicle* vehicle, QGeoCoordinate& target, double radius, QString* reason) const;
 
     /// Convenience wrapper around checkAvailable(vehicle, nullptr).
     bool available(Vehicle* vehicle) const;

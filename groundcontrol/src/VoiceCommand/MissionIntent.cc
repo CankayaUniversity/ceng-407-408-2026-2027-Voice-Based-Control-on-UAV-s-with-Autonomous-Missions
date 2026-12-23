@@ -104,6 +104,11 @@ std::optional<int> parseStrictInt(const QJsonValue& value)
 
 namespace VoiceCommandParam {
 
+bool isValidOrbitRadius(double meters)
+{
+    return std::isfinite(meters) && meters >= 1.0;
+}
+
 const QStringList& supportedKeys()
 {
     static const QStringList keys{altitude(), distance(), direction(), speed(), heading(), waypointNumber()};
