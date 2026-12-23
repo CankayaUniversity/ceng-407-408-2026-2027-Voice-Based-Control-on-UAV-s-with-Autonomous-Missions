@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "STT/SpeechToTextInterface.h"
@@ -500,6 +501,8 @@ void SttEngineTest::_testWhisperNoSpeechFiltering_data()
     QTest::newRow("at-threshold") << 0.6f << true;
     QTest::newRow("above-threshold") << 0.61f << false;
     QTest::newRow("certain-silence") << 1.0f << false;
+    QTest::newRow("invalid-probability") << std::numeric_limits<float>::quiet_NaN() << false;
+    QTest::newRow("infinite-probability") << std::numeric_limits<float>::infinity() << false;
 }
 
 void SttEngineTest::_testWhisperNoSpeechFiltering()
@@ -532,6 +535,9 @@ void SttEngineTest::_testWhisperHallucinationFiltering_data()
     QTest::newRow("turkish-case") << QStringLiteral(" TR ")
                                   << QStringLiteral("ABONE OLMAYI VE VİDEOYU BEĞENMEYİ UNUTMAYIN!") << false;
     QTest::newRow("turkish-caption") << QStringLiteral("tr") << QStringLiteral("Çeviri ve altyazı M K.") << false;
+    QTest::newRow("combining-mark") << QStringLiteral("en") << QStringLiteral("Thanks\u034F for watching!") << false;
+    QTest::newRow("punctuation-only") << QStringLiteral("en") << QStringLiteral("...?!") << false;
+    QTest::newRow("mark-only") << QStringLiteral("auto") << QStringLiteral("\u034F") << false;
     QTest::newRow("ordinary-english-you") << QStringLiteral("en") << QStringLiteral("you") << true;
     QTest::newRow("ordinary-english-the") << QStringLiteral("en") << QStringLiteral("the") << true;
     QTest::newRow("ordinary-english-bye") << QStringLiteral("en") << QStringLiteral("bye") << true;
@@ -564,30 +570,30 @@ void SttEngineTest::_testWhisperHallucinationFiltering()
 
 void SttEngineTest::_testWhisperHallucinationDataset()
 {
-    QCOMPARE(WhisperHallucinations::english.size(), size_t(348));
-    QCOMPARE(WhisperHallucinations::turkish.size(), size_t(24));
+    QCOMPARE(WhisperHallucinations::english.size(), size_t(11));
+    QCOMPARE(WhisperHallucinations::turkish.size(), size_t(6));
 
-    const auto hasPhrase = [](const auto& entries, const QString& text, int count, bool suppress) {
+    const auto hasPhrase = [](const auto& entries, const QString& text, int count) {
         return std::any_of(entries.begin(), entries.end(), [&](const auto& phrase) {
-            return QString::fromUtf8(reinterpret_cast<const char*>(phrase.text)) == text && phrase.count == count &&
-                   phrase.suppress == suppress;
+            return QString::fromUtf8(reinterpret_cast<const char*>(phrase.text)) == text && phrase.count == count;
         });
     };
 
-    QVERIFY(hasPhrase(WhisperHallucinations::english, QStringLiteral("thanks for watching"), 3, true));
-    QVERIFY(hasPhrase(WhisperHallucinations::english, QStringLiteral("you"), 3, false));
-    QVERIFY(hasPhrase(WhisperHallucinations::turkish, QStringLiteral("abone ol"), 2, false));
-    QVERIFY(hasPhrase(WhisperHallucinations::turkish, QStringLiteral("bir sonraki videoda görüşürüz"), 1, true));
+    QVERIFY(hasPhrase(WhisperHallucinations::english, QStringLiteral("thanks for watching"), 3));
+    QVERIFY(hasPhrase(WhisperHallucinations::turkish, QStringLiteral("bir sonraki videoda görüşürüz"), 1));
+    QVERIFY(!hasPhrase(WhisperHallucinations::english, QStringLiteral("you"), 3));
+    QVERIFY(!hasPhrase(WhisperHallucinations::turkish, QStringLiteral("abone ol"), 2));
 }
 
 void SttEngineTest::_testWhisperSegmentConfidenceAndJoin()
 {
     const SttResult result =
         WhisperEngine::resultFromSegments({{QStringLiteral("  "), 0.1f, 0.2, 1},
-                                           {QStringLiteral("Arm"), 0.1f, 1.2, 2},
+                                           {QStringLiteral("  Arm "), 0.1f, 1.2, 2},
                                            {QStringLiteral(" Thanks for watching!"), 0.1f, 0.99, 1},
                                            {QStringLiteral("Land"), 0.9f, 0.99, 1},
-                                           {QStringLiteral(" and return to launch"), 0.1f, 1.8, 2}});
+                                           {QStringLiteral(" ... "), 0.1f, 0.9, 1},
+                                           {QStringLiteral(" and return to launch  "), 0.1f, 1.8, 2}});
     QVERIFY(result.success);
     QCOMPARE(result.text, QStringLiteral("Arm and return to launch"));
     QCOMPARE(result.confidence, 0.75f);

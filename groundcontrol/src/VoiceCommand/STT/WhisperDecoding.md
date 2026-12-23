@@ -1,7 +1,8 @@
 # Whisper decoding defaults (issue #167)
 
-`WhisperEngine` uses whisper.cpp v1.9.5 with greedy sampling (temperature 0), the
-configured language, and up to the configured number of CPU threads. For PTT
+`WhisperEngine` uses whisper.cpp v1.9.5 with greedy sampling
+(`best_of=1`, temperature 0), the configured language, and up to the
+configured number of CPU threads. For PTT
 utterances, `no_context=true`, `no_timestamps=false`, and `single_segment=false`
 allow timestamp-delimited segments to be rejected independently. Timestamps
 are not shown in the returned transcript. The upstream defaults for
@@ -20,17 +21,20 @@ low log probability. A zero-valued PCM buffer is rejected before inference
 (digital silence, no false positives on nonzero PCM). English (`en`) and
 Turkish (`tr`) phrases from the pinned
 [Whisper Hallucinations on Noise](https://huggingface.co/datasets/sachaarbonel/whisper-hallucinations)
-dataset are embedded in `WhisperHallucinationsData.h` at compile time (348
-English and 24 Turkish entries with their counts). **The dataset is not a
+dataset are embedded in `WhisperHallucinationsData.h` at compile time (only
+11 vetted English and 6 vetted Turkish phrases, with their source counts;
+the source CSV has 348 English and 24 Turkish entries). **The dataset is not a
 blocklist:** it contains plausible real speech, including `you`, `the`, and
-`abone ol`. Only the explicitly vetted video-outro/caption entries marked
-`suppress` are rejected, for the configured language only. Comparison is
+`abone ol`. Only the explicitly vetted video-outro/caption phrases are
+embedded and rejected, for the configured language only. Comparison is
 case-insensitive (including Turkish dotted/dotless I), ignores punctuation
-and repeated spacing, and matches complete segments rather than substrings
-in commands. Other languages, including `auto`, do not use the list. Only
-retained segments contribute to the transcript and mean token-probability
-confidence. If none remain, STT returns a failed result (no command). These
-media-specific phrases could still be genuine speech; this conservative
+and combining marks and repeated spacing, and matches complete segments
+rather than substrings in commands. Segments with no letters or digits are
+discarded. Other languages, including `auto`, do not use the list. Only
+retained segments contribute to the transcript and mean text-token-probability
+confidence (Whisper timestamp/special tokens are excluded). If none remain,
+STT returns a failed result (no command). These media-specific phrases could
+still be genuine speech; this conservative
 policy is not a speech/noise classifier and should be checked against
 recordings from the target microphones.
 

@@ -87,17 +87,15 @@ def generate(source: bytes) -> str:
         "{",
         "    const char8_t* text;  // UTF-8 even when the compiler's execution charset is not",
         "    int count;            // Occurrences in the source noise corpus",
-        "    bool suppress;        // Curated subset, not a blanket dataset blocklist",
         "};",
         "",
         "// clang-format off",
     ]
     for lang, name in (("en", "english"), ("tr", "turkish")):
-        entries = rows[lang]
+        entries = [(phrase, count) for phrase, count in rows[lang] if phrase in SUPPRESSED[lang]]
         lines.append(f"inline constexpr std::array<Phrase, {len(entries)}> {name} = {{{{")
         for phrase, count in entries:
-            enabled = "true" if phrase in SUPPRESSED[lang] else "false"
-            lines.append(f"    {{{cpp_string(phrase)}, {count}, {enabled}}},")
+            lines.append(f"    {{{cpp_string(phrase)}, {count}}},")
         lines.extend(["}};", ""])
     lines.extend(["// clang-format on", "", "}  // namespace WhisperHallucinations", ""])
     return "\n".join(lines)

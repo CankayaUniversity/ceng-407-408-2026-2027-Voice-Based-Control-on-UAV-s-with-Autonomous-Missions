@@ -35,6 +35,9 @@ QString normalizeHallucinationText(const QString& text, bool turkish)
     QString words;
     words.reserve(normalized.size());
     for (const QChar character : normalized) {
+        if (character.isMark()) {
+            continue;
+        }
         words.append(character.isLetterOrNumber() ? character : QLatin1Char(' '));
     }
     return words.simplified();
@@ -45,26 +48,22 @@ QSet<QString> suppressedPhrases(const std::array<WhisperHallucinations::Phrase, 
 {
     QSet<QString> result;
     for (const auto& phrase : phrases) {
-        if (phrase.suppress) {
-            result.insert(
-                normalizeHallucinationText(QString::fromUtf8(reinterpret_cast<const char*>(phrase.text)), turkish));
-        }
+        result.insert(
+            normalizeHallucinationText(QString::fromUtf8(reinterpret_cast<const char*>(phrase.text)), turkish));
     }
     return result;
 }
 
-bool isHallucinationPhrase(const QString& text, const QString& language)
+bool isHallucinationPhraseNormalized(const QString& normalizedText, const QString& language)
 {
-    const QString lang = language.trimmed().toLower();
-    if (lang != QLatin1String("en") && lang != QLatin1String("tr")) {
+    if (language != QLatin1String("en") && language != QLatin1String("tr")) {
         return false;
     }
 
     static const QSet<QString> english = suppressedPhrases(WhisperHallucinations::english, false);
     static const QSet<QString> turkish = suppressedPhrases(WhisperHallucinations::turkish, true);
-    const bool isTurkish = lang == QLatin1String("tr");
     // Only vetted whole segments are dropped, never a matching substring in a command.
-    return (isTurkish ? turkish : english).contains(normalizeHallucinationText(text, isTurkish));
+    return (language == QLatin1String("tr") ? turkish : english).contains(normalizedText);
 }
 
 void whisperQtLogCallback(enum ggml_log_level level, const char* text, void* userData)
@@ -219,23 +218,25 @@ SttResult WhisperEngine::resultFromSegments(const std::vector<Segment>& segments
     SttResult result;
     double tokenProbSum = 0.0;
     int tokenCount = 0;
+    const QString lang = language.trimmed().toLower();
+    const bool isTurkish = lang == QLatin1String("tr");
 
     for (const Segment& segment : segments) {
-        if (segment.text.trimmed().isEmpty() || segment.noSpeechProbability > kNoSpeechThreshold ||
-            isHallucinationPhrase(segment.text, language)) {
+        const QString trimmed = segment.text.trimmed();
+        const QString normalized = normalizeHallucinationText(trimmed, isTurkish);
+        if (normalized.isEmpty() || !(segment.noSpeechProbability <= kNoSpeechThreshold) ||
+            isHallucinationPhraseNormalized(normalized, lang)) {
             continue;
         }
 
-        if (!result.text.isEmpty() && !segment.text.isEmpty() && !result.text.endsWith(QLatin1Char(' ')) &&
-            !segment.text.startsWith(QLatin1Char(' '))) {
+        if (!result.text.isEmpty()) {
             result.text.append(QLatin1Char(' '));
         }
-        result.text.append(segment.text);
+        result.text.append(trimmed);
         tokenProbSum += segment.tokenProbabilitySum;
         tokenCount += segment.tokenCount;
     }
 
-    result.text = result.text.trimmed();
     result.confidence = (tokenCount > 0) ? static_cast<float>(tokenProbSum / tokenCount) : 0.0f;
     result.success = !result.text.isEmpty();
     if (!result.success) {
@@ -280,6 +281,7 @@ SttResult WhisperEngine::transcribe(const QByteArray& pcm16kMono)
     wparams.temperature_inc = 0.0f;
     wparams.entropy_thold = 2.4f;
     wparams.no_speech_thold = kNoSpeechThreshold;
+    wparams.greedy.best_of = 1;
 
     const QString langTrimmed = _config.language.trimmed().toLower();
     const QByteArray langUtf8 = (langTrimmed.isEmpty() ? QStringLiteral("en") : langTrimmed).toUtf8();
@@ -308,6 +310,7 @@ SttResult WhisperEngine::transcribe(const QByteArray& pcm16kMono)
     }
 
     const int segmentCount = whisper_full_n_segments(_ctx);
+    const whisper_token eotToken = whisper_token_eot(_ctx);
     std::vector<Segment> segments;
     segments.reserve(segmentCount);
 
@@ -321,6 +324,9 @@ SttResult WhisperEngine::transcribe(const QByteArray& pcm16kMono)
 
         const int segTokens = whisper_full_n_tokens(_ctx, i);
         for (int t = 0; t < segTokens; ++t) {
+            if (whisper_full_get_token_id(_ctx, i, t) >= eotToken) {
+                continue;
+            }
             segment.tokenProbabilitySum += static_cast<double>(whisper_full_get_token_p(_ctx, i, t));
             ++segment.tokenCount;
         }
