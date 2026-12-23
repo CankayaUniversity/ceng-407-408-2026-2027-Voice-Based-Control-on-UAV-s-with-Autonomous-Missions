@@ -159,7 +159,7 @@ Item {
         y: root._slideOffset
         width: parent.width
         height: toastRow.implicitHeight + ScreenTools.defaultFontPixelHeight * 1.15
-        radius: ScreenTools.defaultFontPixelWidth * 0.7
+        radius: ScreenTools.voiceUavTheme ? ScreenTools.panelRadius : ScreenTools.defaultFontPixelWidth * 0.7
         color: Qt.rgba(qgcPal.window.r, qgcPal.window.g, qgcPal.window.b, 0.94)
         border.color: Qt.rgba(root._accentColor.r, root._accentColor.g, root._accentColor.b, 0.48)
         border.width: 1

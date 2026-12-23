@@ -53,6 +53,8 @@ Button {
             id:                     _label
             visible:                text !== ""
             text:                   button.text
+            font.weight:            button.logo ? ScreenTools.headingWeight : button.font.weight
+            font.family:            button.logo && ScreenTools.voiceUavTheme ? ScreenTools.normalFontFamily : button.font.family
             color:                  button.checked ? qgcPal.buttonHighlightText : qgcPal.buttonText
             anchors.verticalCenter: parent.verticalCenter
         }

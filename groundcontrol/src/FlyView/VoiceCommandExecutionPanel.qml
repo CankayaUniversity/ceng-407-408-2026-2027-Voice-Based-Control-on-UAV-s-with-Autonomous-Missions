@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 import QGroundControl
@@ -153,6 +154,76 @@ Item {
         }
     }
 
+    QGCPopupDialogFactory {
+        id: guideFactory
+        dialogComponent: Component {
+            QGCPopupDialog {
+                id: guide
+                title: qsTr("Voice commands")
+                buttons: Dialog.Close
+
+                ColumnLayout {
+                    width: Math.min(ScreenTools.defaultFontPixelWidth * 62, guide.maxContentAvailableWidth)
+                    spacing: ScreenTools.defaultFontPixelHeight * 0.7
+
+                    QGCLabel {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Hold the microphone button while speaking. Release it, then review the commands before approving.")
+                    }
+
+                    // Keep spoken examples in the language accepted by DeterministicMatcher.
+                    Repeater {
+                        model: [
+                            { heading: qsTr("Start a flight"), phrases: ["Arm", "Take off to 10 meters", "Launch"],
+                              hint: qsTr("Launch arms the vehicle if needed and takes off.") },
+                            { heading: qsTr("Move and turn"), phrases: ["Move forward 5 meters", "Climb to 15 meters", "Turn to 90 degrees"],
+                              hint: qsTr("You can also move backward, left, right, north, south, east or west.") },
+                            { heading: qsTr("Pause or finish"), phrases: ["Hold position", "Return home", "Land", "Disarm"],
+                              hint: qsTr("Disarm only after landing.") },
+                            { heading: qsTr("Combine commands"), phrases: ["Take off to 10 meters then hold position"],
+                              hint: "" }
+                        ]
+
+                        delegate: Rectangle {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            implicitHeight: group.implicitHeight + ScreenTools.panelSpacing * 2
+                            color: qgcPal.windowShade
+                            radius: ScreenTools.panelRadius
+
+                            ColumnLayout {
+                                id: group
+                                anchors.fill: parent
+                                anchors.margins: ScreenTools.panelSpacing
+                                spacing: ScreenTools.defaultFontPixelHeight * 0.3
+
+                                QGCLabel {
+                                    text: modelData.heading
+                                    font.bold: true
+                                    color: ScreenTools.voiceUavTheme ? qgcPal.brandingBlue : qgcPal.text
+                                }
+                                QGCLabel {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    text: "“" + modelData.phrases.join("”   ·   “") + "”"
+                                }
+                                QGCLabel {
+                                    Layout.fillWidth: true
+                                    visible: text.length > 0
+                                    wrapMode: Text.WordWrap
+                                    text: modelData.hint
+                                    color: ScreenTools.voiceUavTheme ? qgcPal.colorGrey : qgcPal.text
+                                    font.pointSize: ScreenTools.smallFontPointSize
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Soft drop shadow matching FlyView overlays
     Rectangle {
         x: panelContainer.x
@@ -173,7 +244,7 @@ Item {
         readonly property real _listContentHeight: stepListView.contentHeight + ScreenTools.defaultFontPixelHeight * 1.0
         readonly property real _desiredExpandedHeight: _headerHeight + 2
                                                        + (root._steps.length === 0 ? _emptyHeight : _listContentHeight)
-        readonly property real _collapsedWidth: ScreenTools.defaultFontPixelWidth * 24
+        readonly property real _collapsedWidth: ScreenTools.defaultFontPixelWidth * 24 + guideButton.implicitWidth + headerRow.spacing
         readonly property real _expandedWidth: Math.min(ScreenTools.defaultFontPixelWidth * 40,
                                                         root.parent ? root.parent.width * 0.42 : ScreenTools.defaultFontPixelWidth * 40)
 
@@ -181,7 +252,7 @@ Item {
         anchors.bottom: parent.bottom
         width: root.expanded ? _expandedWidth : _collapsedWidth
         height: root.expanded ? Math.min(root.maxPanelHeight, _desiredExpandedHeight) : _headerHeight
-        radius: ScreenTools.defaultFontPixelWidth / 2
+        radius: ScreenTools.voiceUavTheme ? ScreenTools.panelRadius : ScreenTools.defaultFontPixelWidth / 2
         color: !root.expanded && headerMouse.containsMouse
                ? qgcPal.toolStripHoverColor
                : qgcPal.windowTransparent
@@ -262,7 +333,7 @@ Item {
                         text: qsTr("Task List")
                         font.bold: true
                         elide: Text.ElideRight
-                        color: qgcPal.text
+                        color: ScreenTools.voiceUavTheme ? qgcPal.brandingBlue : qgcPal.text
                     }
 
                     // Status count badge
@@ -343,6 +414,40 @@ Item {
                         ToolTip.text: root._isExecuting
                                       ? qsTr("Cannot clear while a voice command is executing")
                                       : (root._steps.length === 0 ? qsTr("Task list is empty") : qsTr("Clear task list"))
+                    }
+
+                    AbstractButton {
+                        id: guideButton
+                        objectName: "voiceCommandGuideButton"
+                        implicitWidth: ScreenTools.defaultFontPixelHeight * 1.8
+                        implicitHeight: implicitWidth
+                        hoverEnabled: true
+                        Accessible.name: qsTr("Show available voice commands")
+                        ToolTip.text: Accessible.name
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 400
+                        onClicked: guideFactory.open()
+
+                        background: Rectangle {
+                            radius: width / 2
+                            color: guideButton.hovered || guideButton.visualFocus || guideButton.down
+                                   ? qgcPal.toolStripHoverColor : "transparent"
+                        }
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: ScreenTools.defaultFontPixelHeight * 1.12
+                            height: width
+                            radius: width / 2
+                            color: "transparent"
+                            border.color: infoGlyph.color
+                            QGCLabel {
+                                id: infoGlyph
+                                anchors.centerIn: parent
+                                text: "i"
+                                font.bold: true
+                                color: ScreenTools.voiceUavTheme ? qgcPal.brandingBlue : qgcPal.text
+                            }
+                        }
                     }
 
                     // Expand / Collapse indicator with smooth 180-deg rotation

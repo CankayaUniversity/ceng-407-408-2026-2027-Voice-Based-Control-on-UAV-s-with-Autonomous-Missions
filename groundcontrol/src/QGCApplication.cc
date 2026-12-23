@@ -1,4 +1,5 @@
 #include "QGCApplication.h"
+#include "VoiceUavTheme/Branding.h"
 
 #include <QtCore/QEvent>
 #include <QtCore/QFile>
@@ -97,6 +98,7 @@ QGCApplication::QGCApplication(int& argc, char* argv[], const QGCCommandLinePars
 #endif
     }
     setApplicationName(applicationName);
+    VoiceUavTheme::applyBranding();
     setDesktopFileName(QGC_PACKAGE_NAME);
     setOrganizationName(QGC_ORG_NAME);
     setOrganizationDomain(QGC_ORG_DOMAIN);
@@ -300,11 +302,13 @@ bool QGCApplication::_initQmlRootWindow()
 
 void QGCApplication::_initForNormalAppBoot()
 {
+    auto splash = VoiceUavTheme::showSplash();
     (void) _initVideo();
 
     AudioDeviceManager::instance()->init(SettingsManager::instance()->voiceCommandSettings()->selectedMicrophone());
 
     (void) _initQmlRootWindow();
+    splash.reset();
 
     AudioOutput::instance()->init(SettingsManager::instance()->appSettings()->audioVolume(),
                                   SettingsManager::instance()->appSettings()->audioMuted());
@@ -319,7 +323,7 @@ void QGCApplication::_initForNormalAppBoot()
 
     // Set the window icon now that custom plugin has a chance to override it
 #ifdef Q_OS_LINUX
-    QUrl windowIcon = QUrl("qrc:/res/qgroundcontrol.ico");
+    QUrl windowIcon(VoiceUavTheme::enabled() ? "qrc:/voice-uav/mark.svg" : "qrc:/res/qgroundcontrol.ico");
     windowIcon = _qmlAppEngine->interceptUrl(windowIcon, QQmlAbstractUrlInterceptor::UrlString);
     // The interceptor needs "qrc:/path" but QIcon expects ":/path"
     setWindowIcon(QIcon(":" + windowIcon.path()));

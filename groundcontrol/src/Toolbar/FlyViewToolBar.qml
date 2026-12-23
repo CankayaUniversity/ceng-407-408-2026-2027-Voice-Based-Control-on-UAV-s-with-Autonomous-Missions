@@ -50,10 +50,23 @@ Item {
 
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
-                        GradientStop { position: 0; color: _mainStatusBGColor }
-                        //GradientStop { position: qgcButton.x + qgcButton.width; color: _mainStatusBGColor }
+                        GradientStop {
+                            position: 0
+                            color: ScreenTools.voiceUavTheme && _activeVehicle
+                                   ? Qt.tint(qgcPal.window, Qt.rgba(_mainStatusBGColor.r, _mainStatusBGColor.g, _mainStatusBGColor.b, 0.22))
+                                   : _mainStatusBGColor
+                        }
                         GradientStop { position: 1; color: qgcPal.window }
                     }
+                }
+
+                // Preserve the full-strength flight state color alongside the readable tint.
+                Rectangle {
+                    visible: ScreenTools.voiceUavTheme && !!_activeVehicle
+                    anchors.bottom: gradientBackground.bottom
+                    width: gradientBackground.width
+                    height: Math.max(2, Math.round(ScreenTools.defaultFontPixelHeight * 0.16))
+                    color: _mainStatusBGColor
                 }
 
                 // Standard toolbar background to the right of the gradient
@@ -78,8 +91,9 @@ Item {
                             id:                 qgcButton
                             objectName:         "toolbar_qgcLogo"
                             Layout.fillHeight:  true
-                            icon.source:        "/res/QGCLogoFull.svg"
+                            icon.source:        ScreenTools.brandMark
                             logo:               true
+                            text:               ScreenTools.voiceUavTheme && control.width >= 1100 && !_activeVehicle ? Qt.application.displayName : ""
                             onClicked:          mainWindow.showToolSelectDialog()
                         }
 

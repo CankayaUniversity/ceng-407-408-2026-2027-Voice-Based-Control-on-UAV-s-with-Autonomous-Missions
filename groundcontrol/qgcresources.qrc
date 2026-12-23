@@ -1,4 +1,8 @@
 <RCC>
+    <qresource prefix="/voice-uav">
+        <file alias="mark.svg">src/VoiceUavTheme/mark.svg</file>
+        <file alias="mark-white.svg">src/VoiceUavTheme/mark-white.svg</file>
+    </qresource>
     <qresource prefix="/fonts">
         <file alias="opensans">resources/fonts/OpenSans-Regular.ttf</file>
         <file alias="opensans-demibold">resources/fonts/OpenSans-Semibold.ttf</file>

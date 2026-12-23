@@ -1,4 +1,5 @@
 #include "QGCPalette.h"
+#include "../VoiceUavTheme/Palette.h"
 #include "QGCCorePlugin.h"
 
 #include <QtCore/QDebug>
@@ -89,6 +90,7 @@ void QGCPalette::_buildMap()
     DECLARE_QGC_SINGLE_COLOR(surveyPolygonInterior,         "green")
     DECLARE_QGC_SINGLE_COLOR(surveyPolygonTerrainCollision, "red")
 
+    VoiceUavTheme::apply(_colorInfoMap);
 }
 
 void QGCPalette::setColorGroupEnabled(bool enabled)
