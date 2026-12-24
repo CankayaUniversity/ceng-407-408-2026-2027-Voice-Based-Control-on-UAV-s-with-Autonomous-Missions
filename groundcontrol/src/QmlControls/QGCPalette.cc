@@ -101,7 +101,6 @@ void QGCPalette::setColorGroupEnabled(bool enabled)
 
 void QGCPalette::setGlobalTheme(Theme newTheme)
 {
-    // Mobile build does not have themes
     if (_theme != newTheme) {
         _theme = newTheme;
         _signalPaletteChangeToAll();

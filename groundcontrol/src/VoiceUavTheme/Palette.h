@@ -52,9 +52,48 @@ inline constexpr Swatch colors[] = {
     {"mapIndicatorChild",   "#21465C", "#21465C"},
 };
 
+// Start with Indoor's flight and terrain colors, then override surfaces and accents.
+struct CankayaSwatch {
+    const char* role;
+    const char* active;
+    const char* disabled = nullptr;
+};
+
+inline constexpr CankayaSwatch cankaya[] = {
+    {"window",              "#10100F"},
+    {"windowTransparent",   "#F510100F"},
+    {"windowShade",         "#20201E"},
+    {"windowShadeDark",     "#090909"},
+    {"windowShadeLight",    "#484740"},
+    {"text",                "#FAF9F3", "#AAA89E"},
+    {"colorGrey",           "#C8C6BB"},
+    {"groupBorder",         "#55544C"},
+    {"button",              "#33332F", "#252521"},
+    {"buttonBorder",        "#858378", "#484740"},
+    {"buttonText",          "#FCFBF6", "#A9A79B"},
+    {"buttonHighlight",     "#FFCF24", "#655321"},
+    {"buttonHighlightText", "#12110C", "#F2E7C6"},
+    {"primaryButton",       "#FFCF24", "#544820"},
+    {"primaryButtonText",   "#12110C", "#E9DCB4"},
+    {"textField",           "#0A0A09", "#191916"},
+    {"textFieldText",       "#FAF9F3", "#AAA89E"},
+    {"toolbarBackground",   "#10100F"},
+    {"toolStripHoverColor", "#40371A"},
+    {"missionItemEditor",   "#392F12"},
+    {"brandingPurple",      "#4B3B0D"},
+    {"brandingBlue",        "#FFCF24"},
+    {"colorYellow",         "#FFF197"},
+    {"colorOrange",         "#FFA462"},
+    {"mapButton",           "#151512"},
+    {"mapButtonHighlight",  "#765400"},
+    {"mapIndicator",        "#765400"},
+    {"mapIndicatorChild",   "#494233"},
+};
+
 inline void apply(QMap<int, QMap<int, QMap<QString, QColor>>>& palette)
 {
     if (!enabled()) {
+        palette[QGCPalette::Cankaya] = palette[QGCPalette::Dark];
         return;
     }
     for (const auto& swatch : colors) {
@@ -65,6 +104,13 @@ inline void apply(QMap<int, QMap<int, QMap<QString, QColor>>>& palette)
             QColor(swatch.disabledLight ? swatch.disabledLight : swatch.light);
         palette[QGCPalette::Dark][QGCPalette::ColorGroupDisabled][role] =
             QColor(swatch.disabledDark ? swatch.disabledDark : swatch.dark);
+    }
+    auto& bee = palette[QGCPalette::Cankaya];
+    bee = palette[QGCPalette::Dark];
+    for (const auto& swatch : cankaya) {
+        const QString role = QString::fromLatin1(swatch.role);
+        bee[QGCPalette::ColorGroupEnabled][role] = QColor(swatch.active);
+        bee[QGCPalette::ColorGroupDisabled][role] = QColor(swatch.disabled ? swatch.disabled : swatch.active);
     }
 }
 

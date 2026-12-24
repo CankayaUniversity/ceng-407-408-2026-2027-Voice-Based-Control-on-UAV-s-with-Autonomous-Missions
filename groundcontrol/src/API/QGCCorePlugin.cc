@@ -1,5 +1,6 @@
 #include "QGCCorePlugin.h"
 #include "AppSettings.h"
+#include "VoiceUavTheme/Theme.h"
 #ifdef Q_OS_ANDROID
 #include "Viewer3DSettings.h"
 #ifndef QGC_NO_SERIAL_LINK
@@ -138,6 +139,9 @@ void QGCCorePlugin::adjustSettingMetaData(const QString &settingsGroup, FactMeta
 
     if (settingsGroup == AppSettings::settingsGroup) {
         if (metaData.name() == AppSettings::indoorPaletteName) {
+            if (VoiceUavTheme::enabled()) {
+                metaData.addEnumInfo(QStringLiteral("Cankaya"), static_cast<uint>(QGCPalette::Cankaya));
+            }
             QVariant outdoorPalette;
 #if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
             outdoorPalette = 0;

@@ -30,7 +30,10 @@ Item {
     readonly property real panelRadius: voiceUavTheme ? Math.round(defaultFontPixelHeight * 0.55) : defaultBorderRadius
     readonly property real panelSpacing: voiceUavTheme ? Math.round(defaultFontPixelHeight * 0.65) : defaultFontPixelHeight / 2
     readonly property int headingWeight: voiceUavTheme ? Font.DemiBold : Font.Normal
-    readonly property string brandMark: voiceUavTheme ? "qrc:/voice-uav/mark.svg" : "/res/QGCLogoFull.svg"
+    readonly property bool cankaya: voiceUavTheme && QGroundControl.globalPalette.globalTheme === QGCPalette.Cankaya
+    readonly property string brandMark: !voiceUavTheme ? "/res/QGCLogoFull.svg"
+                                        : cankaya ? "qrc:/voice-uav/mark-cankaya.svg" : "qrc:/voice-uav/mark.svg"
+    readonly property string vehicleArrow: cankaya ? "qrc:/voice-uav/vehicle-arrow-cankaya.svg" : "qrc:/voice-uav/vehicle-arrow.svg"
     readonly property string brandSymbol: voiceUavTheme ? "qrc:/voice-uav/mark-white.svg" : "/res/QGCLogoWhite.svg"
 
     //-- The point and pixel font size values are computed at runtime

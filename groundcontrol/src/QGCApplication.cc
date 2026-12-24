@@ -234,6 +234,13 @@ QGCApplication::~QGCApplication() {}
 void QGCApplication::init()
 {
     SettingsManager::instance()->init();
+    if (VoiceUavTheme::enabled()) {
+        auto* scheme = SettingsManager::instance()->appSettings()->indoorPalette();
+        setWindowIcon(QIcon(VoiceUavTheme::iconPath()));
+        connect(scheme, &Fact::rawValueChanged, this, [] {
+            QGuiApplication::setWindowIcon(QIcon(VoiceUavTheme::iconPath()));
+        });
+    }
     if (_systemId > 0) {
         qCDebug(QGCApplicationLog) << "Setting MAVLink System ID to:" << _systemId;
         SettingsManager::instance()->mavlinkSettings()->gcsMavlinkSystemID()->setRawValue(_systemId);
@@ -323,7 +330,7 @@ void QGCApplication::_initForNormalAppBoot()
 
     // Set the window icon now that custom plugin has a chance to override it
 #ifdef Q_OS_LINUX
-    QUrl windowIcon(VoiceUavTheme::enabled() ? "qrc:/voice-uav/mark.svg" : "qrc:/res/qgroundcontrol.ico");
+    QUrl windowIcon(VoiceUavTheme::enabled() ? QStringLiteral("qrc") + VoiceUavTheme::iconPath() : QStringLiteral("qrc:/res/qgroundcontrol.ico"));
     windowIcon = _qmlAppEngine->interceptUrl(windowIcon, QQmlAbstractUrlInterceptor::UrlString);
     // The interceptor needs "qrc:/path" but QIcon expects ":/path"
     setWindowIcon(QIcon(":" + windowIcon.path()));
