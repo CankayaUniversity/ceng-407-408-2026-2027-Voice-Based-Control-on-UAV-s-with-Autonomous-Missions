@@ -93,7 +93,6 @@ Item {
                             Layout.fillHeight:  true
                             icon.source:        ScreenTools.brandMark
                             logo:               true
-                            text:               ScreenTools.voiceUavTheme && control.width >= 1100 && !_activeVehicle ? Qt.application.displayName : ""
                             onClicked:          mainWindow.showToolSelectDialog()
                         }
 

@@ -21,7 +21,7 @@ QGC_STOCK_UI=1 QT_QPA_PLATFORM=xcb .cache/local/build/Release/QGroundControl
   Each row contains light, dark, and optionally disabled light and dark colors.
   Keep safety colors distinct and test new text and background combinations.
 - Branding.h owns the display name, application icon and desktop startup banner.
-  The two SVGs are registered under `/voice-uav` in qgcresources.qrc.
+  The logo and vehicle arrow SVGs are registered under `/voice-uav` in qgcresources.qrc.
 - ScreenTools.qml provides spacing, radii, heading weight and logo URLs.
   Prefer existing palette roles and these font-relative dimensions in QML.
   Keep the original expression as the fallback for theme-specific changes.

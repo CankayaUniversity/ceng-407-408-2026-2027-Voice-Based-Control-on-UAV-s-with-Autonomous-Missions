@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/voice-uav">
+        <file alias="vehicle-arrow.svg">src/VoiceUavTheme/vehicle-arrow.svg</file>
         <file alias="mark.svg">src/VoiceUavTheme/mark.svg</file>
         <file alias="mark-white.svg">src/VoiceUavTheme/mark-white.svg</file>
     </qresource>

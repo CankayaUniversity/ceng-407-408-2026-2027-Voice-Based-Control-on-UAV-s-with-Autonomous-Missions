@@ -1,4 +1,4 @@
-"""Check the enabled Voice UAV palette without requiring a Qt installation."""
+"""Check the Voice UAV palette without requiring a Qt installation."""
 
 from pathlib import Path
 import re
@@ -6,10 +6,11 @@ import unittest
 
 
 SOURCE = Path(__file__).resolve().parents[2] / "src"
-SWATCHES = re.findall(
-    r'\{"(\w+)",\s*"(#[\dA-F]{6,8})",\s*"(#[\dA-F]{6,8})"',
-    (SOURCE / "VoiceUavTheme/Palette.h").read_text(),
-)
+SWATCHES = [
+    re.findall(r'"([^"]+)"', line)
+    for line in (SOURCE / "VoiceUavTheme/Palette.h").read_text().splitlines()
+    if line.lstrip().startswith('{"')
+]
 
 
 def luminance(rgb):
@@ -25,6 +26,21 @@ class ThemeTest(unittest.TestCase):
         self.assertEqual(len(SWATCHES), len({name for name, *_ in SWATCHES}))
         for name, *_ in SWATCHES:
             self.assertIn(name, roles)
+
+    def test_outdoor_controls(self):
+        light = {row[0]: row[1] for row in SWATCHES}
+        disabled = {row[0]: row[3] if len(row) == 5 else row[1] for row in SWATCHES}
+        for palette, fg, bg, minimum in [
+            (light, "buttonBorder", "button", 3),
+            (light, "buttonBorder", "windowShade", 3),
+            (disabled, "text", "windowShade", 4.5),
+            (disabled, "buttonText", "button", 4.5),
+            (disabled, "primaryButtonText", "primaryButton", 4.5),
+            (disabled, "textFieldText", "textField", 4.5),
+        ]:
+            with self.subTest(foreground=fg, background=bg):
+                low, high = sorted(luminance(palette[key]) for key in (fg, bg))
+                self.assertGreaterEqual((high + 0.05) / (low + 0.05), minimum)
 
     def test_contrast(self):
         pairs = [
