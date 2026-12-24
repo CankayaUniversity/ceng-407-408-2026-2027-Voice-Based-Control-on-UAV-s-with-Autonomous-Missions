@@ -51,7 +51,7 @@ AbstractButton   {
                 height:                 parent.height - (_sliderInset * 2)
                 width:                  height
                 radius:                 height / 2
-                color:                  qgcPal.buttonText
+                color:                  ScreenTools.voiceUavTheme && (checked || _showHighlight) ? qgcPal.buttonHighlightText : qgcPal.buttonText
             }
         }
     }

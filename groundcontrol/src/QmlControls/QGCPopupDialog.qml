@@ -204,9 +204,9 @@ Popup {
         width:          mainLayout.width + _contentMargin * 2
         height:         mainLayout.height + _contentMargin * 2
         color:          _qgcPal.windowShade
-        radius:         root.padding / 2
+        radius:         ScreenTools.voiceUavTheme ? ScreenTools.panelRadius : root.padding / 2
         border.width:   1
-        border.color:   _qgcPal.windowShadeLight
+        border.color:   ScreenTools.voiceUavTheme ? _qgcPal.groupBorder : _qgcPal.windowShadeLight
     }
 
     ColumnLayout {
@@ -227,6 +227,7 @@ Popup {
                 Layout.fillWidth:   true
                 text:               root.title
                 font.pointSize:     ScreenTools.mediumFontPointSize
+                font.weight:        ScreenTools.headingWeight
                 verticalAlignment:	Text.AlignVCenter
             }
 

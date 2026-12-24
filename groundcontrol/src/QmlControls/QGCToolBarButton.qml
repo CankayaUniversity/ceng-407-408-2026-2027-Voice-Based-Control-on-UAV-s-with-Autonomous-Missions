@@ -30,29 +30,31 @@ Button {
     contentItem: Row {
         spacing:                ScreenTools.defaultFontPixelWidth
         anchors.verticalCenter: button.verticalCenter
-        // Logo buttons render the multi-color SVG natively via VectorImage; non-logo buttons
-        // tint their monochrome icon through QGCColoredImage. Plain `Row` skips visible:false items.
+        // The stock logo is multicolor. Tint the Sonic Drone symbol for each palette.
         QGCVectorImage {
-            visible:                button.logo
+            visible:                button.logo && !ScreenTools.voiceUavTheme
             height:                 ScreenTools.defaultFontPixelHeight * 2
             width:                  height
             source:                 visible ? button.icon.source : ""
             anchors.verticalCenter: parent.verticalCenter
         }
         QGCColoredImage {
-            visible:                !button.logo
+            visible:                !button.logo || ScreenTools.voiceUavTheme
             height:                 ScreenTools.defaultFontPixelHeight * 2
             width:                  height
             sourceSize.height:      parent.height
             fillMode:               Image.PreserveAspectFit
-            color:                  button.checked ? qgcPal.buttonHighlightText : qgcPal.buttonText
-            source:                 visible ? button.icon.source : ""
+            color:                  button.checked ? qgcPal.buttonHighlightText
+                                                   : (button.logo ? qgcPal.brandingBlue : qgcPal.buttonText)
+            source:                 visible ? (button.logo ? ScreenTools.brandSymbol : button.icon.source) : ""
             anchors.verticalCenter: parent.verticalCenter
         }
         Label {
             id:                     _label
             visible:                text !== ""
             text:                   button.text
+            font.weight:            button.logo ? ScreenTools.headingWeight : button.font.weight
+            font.family:            button.logo && ScreenTools.voiceUavTheme ? ScreenTools.normalFontFamily : button.font.family
             color:                  button.checked ? qgcPal.buttonHighlightText : qgcPal.buttonText
             anchors.verticalCenter: parent.verticalCenter
         }

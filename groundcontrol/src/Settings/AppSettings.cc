@@ -15,6 +15,7 @@
 #include <QtCore/QStandardPaths>
 #include <QtCore/QDir>
 #include <QtCore/QSettings>
+#include <QtCore/QSignalBlocker>
 
 QGC_LOGGING_CATEGORY(AppSettingsLog, "Settings.AppSettings")
 
@@ -90,7 +91,7 @@ DECLARE_SETTINGGROUP(App, "")
         }
     }
 
-    QGCPalette::setGlobalTheme(indoorPalette()->rawValue().toBool() ? QGCPalette::Dark : QGCPalette::Light);
+    _indoorPaletteChanged();
 
     // Instantiate savePath so we can check for override and setup default path if needed
 
@@ -220,6 +221,11 @@ DECLARE_SETTINGSFACT_NO_FUNC(AppSettings, indoorPalette)
 {
     if (!_indoorPaletteFact) {
         _indoorPaletteFact = _createSettingsFact(indoorPaletteName);
+        if (!_indoorPaletteFact->enumValues().contains(_indoorPaletteFact->rawValue())) {
+            // A stock launch must not overwrite the saved Cankaya preference.
+            const QSignalBlocker blocker(_indoorPaletteFact);
+            _indoorPaletteFact->setRawValue(_indoorPaletteFact->rawDefaultValue());
+        }
         connect(_indoorPaletteFact, &Fact::rawValueChanged, this, &AppSettings::_indoorPaletteChanged);
     }
     return _indoorPaletteFact;
@@ -313,7 +319,10 @@ QString AppSettings::_childSavePath(const char* directory)
 
 void AppSettings::_indoorPaletteChanged(void)
 {
-    QGCPalette::setGlobalTheme(indoorPalette()->rawValue().toBool() ? QGCPalette::Dark : QGCPalette::Light);
+    const uint scheme = indoorPalette()->rawValue().toUInt();
+    if (scheme < QGCPalette::cMaxTheme) {
+        QGCPalette::setGlobalTheme(static_cast<QGCPalette::Theme>(scheme));
+    }
 }
 
 QString AppSettings::missionSavePath(void)

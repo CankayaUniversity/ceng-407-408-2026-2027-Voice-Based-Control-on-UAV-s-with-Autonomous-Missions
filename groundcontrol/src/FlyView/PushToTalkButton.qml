@@ -32,14 +32,14 @@ Item {
         radius: ScreenTools.defaultFontPixelWidth / 2
         color: {
             if (root.isRecording) {
-                return qgcPal.colorRed
+                return ScreenTools.voiceUavTheme ? qgcPal.primaryButton : qgcPal.colorRed
             }
             if (root.isReady && mouseArea.containsMouse) {
                 return qgcPal.toolStripHoverColor
             }
             return qgcPal.windowTransparent
         }
-        border.color: root.isRecording ? "white" : "transparent"
+        border.color: root.isRecording ? micIcon.color : "transparent"
         border.width: root.isRecording ? 1 : 0
 
         Behavior on color {
@@ -54,8 +54,8 @@ Item {
             sourceSize.width: width
             sourceSize.height: height
             source: "qrc:/InstrumentValueIcons/mic.svg"
-            color: root.isRecording ? "white" : qgcPal.text
-            opacity: root.isReady ? 1.0 : 0.4
+            color: root.isRecording ? (ScreenTools.voiceUavTheme ? qgcPal.primaryButtonText : "white") : qgcPal.text
+            opacity: root.isReady || (ScreenTools.voiceUavTheme && root.isRecording) ? 1.0 : 0.4
             fillMode: Image.PreserveAspectFit
             mipmap: true
             smooth: true

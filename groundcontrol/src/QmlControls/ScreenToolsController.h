@@ -10,6 +10,7 @@ class ScreenToolsController : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
+    Q_PROPERTY(bool     voiceUavTheme       READ voiceUavTheme      CONSTANT)
     Q_PROPERTY(bool     isAndroid           READ isAndroid          CONSTANT)
     Q_PROPERTY(bool     isiOS               READ isiOS              CONSTANT)
     Q_PROPERTY(bool     isMobile            READ isMobile           CONSTANT)
@@ -27,6 +28,8 @@ class ScreenToolsController : public QObject
 public:
     explicit ScreenToolsController(QObject *parent = nullptr);
     ~ScreenToolsController();
+
+    static bool voiceUavTheme();
 
     /// Returns current mouse position
     Q_INVOKABLE static int mouseX();

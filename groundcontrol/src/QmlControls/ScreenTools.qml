@@ -26,6 +26,16 @@ import QGroundControl
 Item {
     id: _screenTools
 
+    readonly property bool voiceUavTheme: ScreenToolsController.voiceUavTheme
+    readonly property real panelRadius: voiceUavTheme ? Math.round(defaultFontPixelHeight * 0.55) : defaultBorderRadius
+    readonly property real panelSpacing: voiceUavTheme ? Math.round(defaultFontPixelHeight * 0.65) : defaultFontPixelHeight / 2
+    readonly property int headingWeight: voiceUavTheme ? Font.DemiBold : Font.Normal
+    readonly property bool cankaya: voiceUavTheme && QGroundControl.globalPalette.globalTheme === QGCPalette.Cankaya
+    readonly property string brandMark: !voiceUavTheme ? "/res/QGCLogoFull.svg"
+                                        : cankaya ? "qrc:/voice-uav/mark-cankaya.svg" : "qrc:/voice-uav/mark.svg"
+    readonly property string vehicleArrow: cankaya ? "qrc:/voice-uav/vehicle-arrow-cankaya.svg" : "qrc:/voice-uav/vehicle-arrow.svg"
+    readonly property string brandSymbol: voiceUavTheme ? "qrc:/voice-uav/mark-white.svg" : "/res/QGCLogoWhite.svg"
+
     //-- The point and pixel font size values are computed at runtime
 
     property real defaultFontPointSize:     10
@@ -55,7 +65,7 @@ Item {
     property real defaultFontDescent:       0
 
     /// The default amount of space in between controls in a dialog
-    property real defaultDialogControlSpacing: defaultFontPixelHeight / 2
+    property real defaultDialogControlSpacing: panelSpacing
 
     property real smallFontPointSize:       10
     property real mediumFontPointSize:      10
@@ -112,7 +122,7 @@ Item {
     property real implicitComboBoxWidth:            implicitButtonWidth
     property real comboBoxPadding:                  defaultFontPixelWidth
     property real implicitSliderHeight:             defaultFontPixelHeight
-    property real defaultBorderRadius:              defaultFontPixelWidth / 2
+    property real defaultBorderRadius:              voiceUavTheme ? Math.round(defaultFontPixelHeight * 0.35) : defaultFontPixelWidth / 2
 
     // It's not possible to centralize an even number of pixels, checkBoxIndicatorSize should be an odd number to allow centralization
     property real checkBoxIndicatorSize:            2 * Math.floor(defaultFontPixelHeight / 2) + 1

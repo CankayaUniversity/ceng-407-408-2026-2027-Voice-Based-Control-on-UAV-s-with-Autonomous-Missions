@@ -1,4 +1,5 @@
 #include "ScreenToolsController.h"
+#include "../VoiceUavTheme/Theme.h"
 #include "QGCApplication.h"
 #include "QGCLoggingCategory.h"
 #include "SettingsManager.h"
@@ -60,6 +61,11 @@ QString ScreenToolsController::iOSDevice()
 QString ScreenToolsController::fixedFontFamily()
 {
     return QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
+}
+
+bool ScreenToolsController::voiceUavTheme()
+{
+    return VoiceUavTheme::enabled();
 }
 
 QString ScreenToolsController::normalFontFamily()

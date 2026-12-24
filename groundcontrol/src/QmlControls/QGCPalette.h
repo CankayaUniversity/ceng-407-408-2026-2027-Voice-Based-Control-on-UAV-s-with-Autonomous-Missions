@@ -62,9 +62,8 @@
     void SETNAME(const QColor& color) { _colorInfoMap[_theme][_colorGroupEnabled  ? ColorGroupEnabled : ColorGroupDisabled][QStringLiteral(#NAME)] = color; _signalPaletteChangeToAll(); }
 
 /*!
- QGCPalette is used in QML ui to expose color properties for the QGC palette. There are two
- separate palettes in QGC, light and dark. The light palette is for outdoor use and the dark
- palette is for indoor use. Each palette also has a set of different colors for enabled and
+ QGCPalette is used in QML ui to expose color properties for the QGC palette. The Light and Dark
+ palettes correspond to Outdoor and Indoor. Cankaya extends the dark palette. Each palette also has a set of different colors for enabled and
  disabled states.
 
  Usage:
@@ -94,6 +93,7 @@ public:
     enum Theme {
         Light = 0,
         Dark,
+        Cankaya,
         cMaxTheme
     };
     Q_ENUM(Theme)

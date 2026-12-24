@@ -70,7 +70,7 @@ Rectangle {
             fillMode:               Image.PreserveAspectFit
             smooth:                 false
             mipmap:                 false
-            color:                  qgcPal.buttonText
+            color:                  ScreenTools.voiceUavTheme ? qgcPal.primaryButtonText : qgcPal.buttonText
             cache:                  false
             source:                 "/res/ArrowRight.svg"
         }
