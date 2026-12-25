@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "LetterboxTransform.h"
+#include "TrackingParameters.h"
 #include "TrackingTypes.h"
 
 /// \brief Non-owning view of a raw YOLO output tensor shaped [1, 4 + classes, anchors].
@@ -27,7 +28,7 @@ class YoloPostprocessor
 public:
     struct Config
     {
-        float confidenceThreshold = 0.40f;
+        float confidenceThreshold = kHighConfidence;
         double iouThreshold = 0.45;
         qsizetype maxDetections = 100;
     };

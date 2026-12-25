@@ -16,6 +16,7 @@ DetectionWorker::DetectionWorker(DetectorFactory detectorFactory, QObject* paren
     _rateLimitTimer->setSingleShot(true);
     _rateLimitTimer->setTimerType(Qt::PreciseTimer);
     (void) connect(_rateLimitTimer, &QTimer::timeout, this, &DetectionWorker::_processLatestFrame);
+    _trackingClock.start();
 }
 
 DetectionWorker::~DetectionWorker() = default;
@@ -63,6 +64,9 @@ void DetectionWorker::start(const DetectionConfig& config, quint64 generation)
     }
 
     _preprocessor.emplace(_detector->inputSize());
+    // Uncertain detections are only used to find known objects again.
+    _postprocessor = YoloPostprocessor({.confidenceThreshold = config.tracking.lowConfidence});
+    _tracker.reset(config.tracking);
     _timingSummaryAge.start();
     _reportedDroppedCount = _mailbox.droppedCount();
     emit started(generation, model.labels);
@@ -103,6 +107,7 @@ void DetectionWorker::_processLatestFrame()
         return;
     }
 
+    const qint64 frameTime = _trackingClock.elapsed();
     QElapsedTimer stageTimer;
     stageTimer.start();
     _lastDetectionStart.start();
@@ -129,9 +134,10 @@ void DetectionWorker::_processLatestFrame()
         _fail(generation, DetectionError::InferenceFailed, QStringLiteral("Model returned an invalid result"));
         return;
     }
+    const QList<TrackedObject> objects = _tracker.update(detections, frameTime);
     _timingStats.add(preprocessTime, inferenceTime, stageTimer.nsecsElapsed());
 
-    emit detected(generation, detections);
+    emit objectsUpdated(generation, objects);
     _logTimingSummary();
 }
 

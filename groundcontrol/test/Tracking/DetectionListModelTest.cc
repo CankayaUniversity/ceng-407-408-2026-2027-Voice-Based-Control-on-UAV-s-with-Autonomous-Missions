@@ -10,63 +10,72 @@ void DetectionListModelTest::_testRoles()
 {
     DetectionListModel model;
     const QRectF rect(0.1, 0.2, 0.3, 0.4);
-    model.setDetections({{1, 0.75f, rect}, {7, 0.5f, rect}}, {QStringLiteral("person"), QStringLiteral("car")});
+    model.setObjects({{3, 1, 0.75f, rect}, {5, 7, 0.5f, rect, true}},
+                     {QStringLiteral("person"), QStringLiteral("car")});
 
     QCOMPARE(model.count(), 2);
+    QCOMPARE(model.data(model.index(0), DetectionListModel::ObjectIdRole).toInt(), 3);
     QCOMPARE(model.data(model.index(0), DetectionListModel::LabelRole).toString(), QStringLiteral("car"));
     QCOMPARE(model.data(model.index(0), DetectionListModel::ConfidenceRole).toFloat(), 0.75f);
     QCOMPARE(model.data(model.index(0), DetectionListModel::BoundingBoxRole).toRectF(), rect);
+    QCOMPARE(model.data(model.index(0), DetectionListModel::LostRole).toBool(), false);
+    QCOMPARE(model.data(model.index(1), DetectionListModel::LostRole).toBool(), true);
     // A class without a name must not crash.
     QVERIFY(model.data(model.index(1), DetectionListModel::LabelRole).toString().isEmpty());
 }
 
-void DetectionListModelTest::_testUpdatesReuseRows()
+void DetectionListModelTest::_testObjectsKeepTheirRows()
 {
     DetectionListModel model;
     const QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
     const QSignalSpy inserted(&model, &QAbstractItemModel::rowsInserted);
     const QSignalSpy removed(&model, &QAbstractItemModel::rowsRemoved);
-    const QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+    const QSignalSpy moved(&model, &QAbstractItemModel::rowsMoved);
     const QSignalSpy reset(&model, &QAbstractItemModel::modelReset);
     const QSignalSpy countChanged(&model, &DetectionListModel::countChanged);
-    const QStringList labels = {QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c")};
-    const auto detections = [](std::initializer_list<int> classIds) {
-        QList<Detection> list;
-        for (const int classId : classIds) {
-            list.append({classId, 0.5f, QRectF(0, 0, 1, 1)});
+    const auto show = [&model](std::initializer_list<int> ids, float confidence = 0.5f) {
+        QList<TrackedObject> objects;
+        for (const int id : ids) {
+            objects.append({id, 0, confidence, QRectF(0, 0, 1, 1)});
         }
-        return list;
+        model.setObjects(objects, {QStringLiteral("thing")});
     };
-    const auto shownLabels = [&model]() {
-        QString text;
+    const auto shownIds = [&model]() {
+        QList<int> ids;
         for (int row = 0; row < model.rowCount(); ++row) {
-            text += model.data(model.index(row), DetectionListModel::LabelRole).toString();
+            ids.append(model.data(model.index(row), DetectionListModel::ObjectIdRole).toInt());
         }
-        return text;
+        return ids;
     };
 
-    model.setDetections(detections({0, 1}), labels);
-    QCOMPARE(shownLabels(), QStringLiteral("ab"));
-    QCOMPARE(inserted.size(), 1);
-
-    model.setDetections(detections({2, 0}), labels);
-    QCOMPARE(shownLabels(), QStringLiteral("ca"));
-    QCOMPARE(inserted.size(), 1);
+    show({1, 2, 5});
+    QCOMPARE(shownIds(), QList({1, 2, 5}));
+    QCOMPARE(inserted.size(), 3);
     QCOMPARE(countChanged.size(), 1);
-    QCOMPARE(changed.size(), 1);
 
-    model.setDetections(detections({1, 2, 0}), labels);
-    QCOMPARE(shownLabels(), QStringLiteral("bca"));
-    QCOMPARE(inserted.size(), 2);
+    // New values do not touch the rows.
+    show({1, 2, 5}, 0.9f);
+    QCOMPARE(model.data(model.index(2), DetectionListModel::ConfidenceRole).toFloat(), 0.9f);
+    QCOMPARE(inserted.size(), 3);
+    QCOMPARE(removed.size(), 0);
+    QCOMPARE(countChanged.size(), 1);
 
-    model.setDetections(detections({0}), labels);
-    QCOMPARE(shownLabels(), QStringLiteral("a"));
+    // Only the row of the forgotten object is removed.
+    show({1, 5});
+    QCOMPARE(shownIds(), QList({1, 5}));
     QCOMPARE(removed.size(), 1);
+    QCOMPARE(removed.first().at(1).toInt(), 1);
 
-    model.setDetections({}, labels);
-    model.setDetections({}, labels);
+    show({3, 5, 6});
+    QCOMPARE(shownIds(), QList({3, 5, 6}));
+    QCOMPARE(removed.size(), 2);
+    QCOMPARE(inserted.size(), 5);
+
+    show({});
+    show({});
     QCOMPARE(model.count(), 0);
     QCOMPARE(countChanged.size(), 4);
+    QCOMPARE(moved.size(), 0);
     QCOMPARE(reset.size(), 0);
 }
 

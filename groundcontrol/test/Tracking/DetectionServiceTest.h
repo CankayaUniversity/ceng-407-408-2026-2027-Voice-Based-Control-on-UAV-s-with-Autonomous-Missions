@@ -17,6 +17,9 @@ private slots:
     void _testLateResultIsDiscarded();
     void _testVideoStops();
     void _testVideoStopsDuringInference();
+    void _testObjectsAreLostWithoutVideo();
+    void _testShortVideoInterruption();
+    void _testObjectsAtLowFrameRate();
     void _testStartFailure_data();
     void _testStartFailure();
     void _testInferenceFailure();

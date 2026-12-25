@@ -3,6 +3,7 @@
 #include <QtCore/QMetaObject>
 #include <QtCore/QTimer>
 #include <QtMultimedia/QVideoFrame>
+#include <algorithm>
 #include <utility>
 
 #include "QGCLoggingCategory.h"
@@ -33,7 +34,7 @@ DetectionService::DetectionService(DetectionWorker::DetectorFactory detectorFact
     _worker->moveToThread(&_workerThread);
     (void) connect(&_workerThread, &QThread::finished, _worker, &QObject::deleteLater);
     (void) connect(_worker, &DetectionWorker::started, this, &DetectionService::_onStarted);
-    (void) connect(_worker, &DetectionWorker::detected, this, &DetectionService::_onDetected);
+    (void) connect(_worker, &DetectionWorker::objectsUpdated, this, &DetectionService::_onObjectsUpdated);
     (void) connect(_worker, &DetectionWorker::failed, this, &DetectionService::_onFailed);
 
     _videoTimer->setSingleShot(true);
@@ -60,7 +61,8 @@ void DetectionService::start(const DetectionConfig& config)
     _error = DetectionError::None;
     _errorString.clear();
     _labels.clear();
-    _videoTimer->setInterval(config.videoTimeoutMs);
+    _videoTimeoutMs = config.videoTimeoutMs;
+    _lostTimeoutMs = config.tracking.lostTimeoutMs;
     (void) QMetaObject::invokeMethod(
         _worker, [worker = _worker, config, generation = _generation]() { worker->start(config, generation); },
         Qt::QueuedConnection);
@@ -77,7 +79,7 @@ void DetectionService::stop()
     _error = DetectionError::None;
     _errorString.clear();
     (void) QMetaObject::invokeMethod(_worker, &DetectionWorker::stop, Qt::QueuedConnection);
-    _clearDetections();
+    _clearObjects();
     _setState(State::Stopped);
 }
 
@@ -86,7 +88,8 @@ void DetectionService::submitFrame(const QVideoFrame& frame)
     if (_state != State::Running || !frame.isValid()) {
         return;
     }
-    _videoTimer->start();
+    _videoStopped = false;
+    _videoTimer->start(_videoTimeoutMs);
     _worker->submitFrame(frame);
 }
 
@@ -99,13 +102,13 @@ void DetectionService::_onStarted(quint64 generation, const QStringList& labels)
     _setState(State::Running);
 }
 
-void DetectionService::_onDetected(quint64 generation, const QList<Detection>& detections)
+void DetectionService::_onObjectsUpdated(quint64 generation, const QList<TrackedObject>& objects)
 {
     if (_state != State::Running || generation != _generation) {
         return;
     }
-    _detections = detections;
-    emit detectionsUpdated(_detections);
+    _objects = objects;
+    emit objectsUpdated(_objects);
 }
 
 void DetectionService::_onFailed(quint64 generation, DetectionError error, const QString& errorString)
@@ -120,7 +123,7 @@ void DetectionService::_onFailed(quint64 generation, DetectionError error, const
     _videoTimer->stop();
     _error = error;
     _errorString = errorString;
-    _clearDetections();
+    _clearObjects();
     _setState(State::Error);
 }
 
@@ -128,7 +131,20 @@ void DetectionService::_onVideoTimeout()
 {
     // Detection keeps running and continues with the next frame.
     _generation = _worker->invalidate();
-    _clearDetections();
+    if (_videoStopped) {
+        _clearObjects();
+        return;
+    }
+    _videoStopped = true;
+    if (_objects.isEmpty()) {
+        return;
+    }
+    // The worker cannot do this without frames.
+    for (TrackedObject& object : _objects) {
+        object.lost = true;
+    }
+    emit objectsUpdated(_objects);
+    _videoTimer->start(std::max(_lostTimeoutMs - _videoTimeoutMs, 0));
 }
 
 void DetectionService::_setState(State state)
@@ -139,10 +155,10 @@ void DetectionService::_setState(State state)
     }
 }
 
-void DetectionService::_clearDetections()
+void DetectionService::_clearObjects()
 {
-    if (!_detections.isEmpty()) {
-        _detections.clear();
-        emit detectionsUpdated(_detections);
+    if (!_objects.isEmpty()) {
+        _objects.clear();
+        emit objectsUpdated(_objects);
     }
 }

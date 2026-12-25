@@ -93,8 +93,9 @@ void DetectionController::_createService()
     }
     _service = _detectorFactory ? new DetectionService(_detectorFactory, this) : new DetectionService(this);
     (void) connect(_service, &DetectionService::stateChanged, this, &DetectionController::_onServiceStateChanged);
-    (void) connect(_service, &DetectionService::detectionsUpdated, this, [this](const QList<Detection>& detections) {
-        _detections.setDetections(detections, _service->labels());
+    (void) connect(_service, &DetectionService::objectsUpdated, this, [this](const QList<TrackedObject>& objects) {
+        _detections.setObjects(objects, _service->labels());
+        _selection.setObjects(objects, _service->labels());
     });
 }
 

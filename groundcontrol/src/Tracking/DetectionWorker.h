@@ -14,6 +14,8 @@
 #include "FramePreprocessor.h"
 #include "LatestFrameMailbox.h"
 #include "ObjectDetectorInterface.h"
+#include "ObjectTracker.h"
+#include "TrackingParameters.h"
 #include "TrackingTypes.h"
 #include "YoloPostprocessor.h"
 
@@ -41,8 +43,9 @@ struct DetectionConfig
     QStringList modelDirectories;         ///< Empty to use TrackingModelResolver::searchDirectories()
     int threadCount = 4;                  ///< CPU threads used by one inference
     int maxDetectionsPerSecond = kDefaultMaxDetectionsPerSecond;
-    int videoTimeoutMs = 1000;            ///< Detections are cleared if no frame arrives for this long
+    int videoTimeoutMs = 1000;            ///< All objects are lost if no frame arrives for this long
     int timingSummaryIntervalMs = 10000;  ///< Time between two timing summaries in the log
+    TrackingParameters tracking;
 };
 
 /// \brief Loads the model and runs the detection pipeline on a dedicated QThread (DetectionWorkerThread).
@@ -75,7 +78,8 @@ public slots:
 
 signals:
     void started(quint64 generation, const QStringList& labels);
-    void detected(quint64 generation, const QList<Detection>& detections);
+    /// A frame was analyzed. Contains all visible and lost objects, ordered by number.
+    void objectsUpdated(quint64 generation, const QList<TrackedObject>& objects);
 
     /// The worker has stopped itself and stays stopped until the next start().
     void failed(quint64 generation, DetectionError error, const QString& errorString);
@@ -95,6 +99,8 @@ private:
     std::unique_ptr<ObjectDetectorInterface> _detector;  ///< Null while stopped
     std::optional<FramePreprocessor> _preprocessor;
     YoloPostprocessor _postprocessor;
+    ObjectTracker _tracker;
+    QElapsedTimer _trackingClock;
     QTimer* const _rateLimitTimer;
     QElapsedTimer _lastDetectionStart;
     DetectionTimingStats _timingStats;

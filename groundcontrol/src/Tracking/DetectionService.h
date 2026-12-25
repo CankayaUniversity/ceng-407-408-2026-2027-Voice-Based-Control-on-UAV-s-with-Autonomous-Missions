@@ -60,18 +60,19 @@ public slots:
 signals:
     void stateChanged(DetectionService::State state);
 
-    /// A frame was analyzed, or the previous detections became obsolete.
-    void detectionsUpdated(const QList<Detection>& detections);
+    /// A frame was analyzed, the video stopped, or detection was switched off. Contains all visible and lost objects,
+    /// ordered by number.
+    void objectsUpdated(const QList<TrackedObject>& objects);
 
 private slots:
     void _onStarted(quint64 generation, const QStringList& labels);
-    void _onDetected(quint64 generation, const QList<Detection>& detections);
+    void _onObjectsUpdated(quint64 generation, const QList<TrackedObject>& objects);
     void _onFailed(quint64 generation, DetectionError error, const QString& errorString);
     void _onVideoTimeout();
 
 private:
     void _setState(State state);
-    void _clearDetections();
+    void _clearObjects();
 
     QThread _workerThread;
     DetectionWorker* _worker = nullptr;
@@ -83,5 +84,8 @@ private:
     DetectionError _error = DetectionError::None;
     QString _errorString;
     QStringList _labels;
-    QList<Detection> _detections;  ///< Objects in the most recently analyzed frame
+    QList<TrackedObject> _objects;
+    int _videoTimeoutMs = 0;
+    int _lostTimeoutMs = 0;
+    bool _videoStopped = false;
 };

@@ -51,6 +51,7 @@ public:
         write(QStringLiteral("fake.labels.txt"), "thing");
         config.modelDirectories = {QStringLiteral("/nonexistent"), directory.path()};
         config.maxDetectionsPerSecond = 100000;
+        config.tracking.confirmationHits = 1;
     }
 
     void write(const QString& name, const QByteArray& content) const
@@ -103,6 +104,39 @@ void DetectionControllerTest::_testDetectsObjectsInVideo()
     QCOMPARE(controller->state(), State::Off);
     QCOMPARE(model->count(), 0);
     QCOMPARE(stateSpy.size(), 3);
+}
+
+void DetectionControllerTest::_testSelection()
+{
+    Fixture fixture;
+    fixture.config.videoTimeoutMs = 50;
+    fixture.config.tracking.lostTimeoutMs = 300;
+    const auto controller = fixture.createController();
+    ObjectSelection* const selection = controller->selection();
+    QVideoSink sink;
+    controller->setVideoSink(&sink);
+    controller->start();
+    QTRY_COMPARE_WITH_TIMEOUT(controller->state(), State::On, TestTimeout::mediumMs());
+    sink.setVideoFrame(grayFrame());
+    QTRY_COMPARE_WITH_TIMEOUT(controller->detections()->count(), 1, TestTimeout::mediumMs());
+
+    // The video stops: the selection is lost first, and removed together with the object.
+    selection->toggle(1);
+    QCOMPARE(selection->objectId(), 1);
+    QCOMPARE(selection->label(), QStringLiteral("thing"));
+    QTRY_COMPARE_WITH_TIMEOUT(selection->state(), ObjectSelection::State::Lost, TestTimeout::mediumMs());
+    QCOMPARE(controller->detections()->count(), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(selection->state(), ObjectSelection::State::None, TestTimeout::mediumMs());
+    QCOMPARE(controller->detections()->count(), 0);
+
+    // Switching detection off removes the selection at once.
+    sink.setVideoFrame(grayFrame());
+    QTRY_COMPARE_WITH_TIMEOUT(controller->detections()->count(), 1, TestTimeout::mediumMs());
+    DetectionListModel* const model = controller->detections();
+    selection->toggle(model->data(model->index(0), DetectionListModel::ObjectIdRole).toInt());
+    QVERIFY(selection->state() != ObjectSelection::State::None);
+    controller->stop();
+    QCOMPARE(selection->state(), ObjectSelection::State::None);
 }
 
 void DetectionControllerTest::_testVideoSinkIsReplaced()

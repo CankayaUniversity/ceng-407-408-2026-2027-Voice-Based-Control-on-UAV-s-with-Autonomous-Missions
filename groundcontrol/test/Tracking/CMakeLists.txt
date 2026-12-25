@@ -4,6 +4,8 @@
 
 target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
+        BoxMotionFilterTest.cc
+        BoxMotionFilterTest.h
         DetectionControllerTest.cc
         DetectionControllerTest.h
         DetectionListModelTest.cc
@@ -16,8 +18,14 @@ target_sources(${CMAKE_PROJECT_NAME}
         LatestFrameMailboxTest.h
         LetterboxTransformTest.cc
         LetterboxTransformTest.h
+        LinearAssignmentTest.cc
+        LinearAssignmentTest.h
         NonMaxSuppressionTest.cc
         NonMaxSuppressionTest.h
+        ObjectSelectionTest.cc
+        ObjectSelectionTest.h
+        ObjectTrackerTest.cc
+        ObjectTrackerTest.h
         TestVideoFrame.cc
         TestVideoFrame.h
         TrackingModelResolverTest.cc
@@ -28,13 +36,17 @@ target_sources(${CMAKE_PROJECT_NAME}
 
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
+add_qgc_test(BoxMotionFilterTest LABELS Unit Utilities)
 add_qgc_test(DetectionControllerTest LABELS Unit Utilities)
 add_qgc_test(DetectionListModelTest LABELS Unit Utilities)
 add_qgc_test(DetectionServiceTest LABELS Unit Utilities)
 add_qgc_test(FramePreprocessorTest LABELS Unit Utilities)
 add_qgc_test(LatestFrameMailboxTest LABELS Unit Utilities)
 add_qgc_test(LetterboxTransformTest LABELS Unit Utilities)
+add_qgc_test(LinearAssignmentTest LABELS Unit Utilities)
 add_qgc_test(NonMaxSuppressionTest LABELS Unit Utilities)
+add_qgc_test(ObjectSelectionTest LABELS Unit Utilities)
+add_qgc_test(ObjectTrackerTest LABELS Unit Utilities)
 add_qgc_test(TrackingModelResolverTest LABELS Unit Utilities)
 add_qgc_test(YoloPostprocessorTest LABELS Unit Utilities)
 

@@ -9,8 +9,7 @@
 
 /// \brief Exposes the detected objects to QML.
 ///
-/// Updates change existing rows in place, so the items showing them are reused instead of being recreated for every
-/// analyzed frame.
+/// Every object keeps its own row until it is forgotten, so the item showing it stays the same.
 class DetectionListModel : public QAbstractListModel
 {
     Q_OBJECT
@@ -21,17 +20,19 @@ class DetectionListModel : public QAbstractListModel
 public:
     enum Role
     {
-        LabelRole = Qt::UserRole + 1,
+        ObjectIdRole = Qt::UserRole + 1,
+        LabelRole,
         ConfidenceRole,   ///< Score in [0.0, 1.0]
         BoundingBoxRole,  ///< QRectF in normalized [0.0, 1.0] video coordinates
+        LostRole,         ///< True if the object is remembered but not visible
     };
 
     explicit DetectionListModel(QObject* parent = nullptr);
 
-    int count() const { return static_cast<int>(_detections.size()); }
+    int count() const { return static_cast<int>(_objects.size()); }
 
-    /// labels is indexed by Detection::classId.
-    void setDetections(const QList<Detection>& detections, const QStringList& labels);
+    /// objects must be ordered by number. labels is indexed by TrackedObject::classId.
+    void setObjects(const QList<TrackedObject>& objects, const QStringList& labels);
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     QVariant data(const QModelIndex& index, int role) const override;
@@ -41,6 +42,8 @@ signals:
     void countChanged();
 
 private:
-    QList<Detection> _detections;
+    void _removeRow(int row);
+
+    QList<TrackedObject> _objects;
     QStringList _labels;
 };

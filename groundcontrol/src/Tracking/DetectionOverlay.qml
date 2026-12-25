@@ -44,6 +44,9 @@ Item {
             required property string label
             required property real confidence
             required property rect boundingBox
+            required property bool lost
+
+            visible: !lost
 
             x: root.videoRect.x + boundingBox.x * root.videoRect.width
             y: root.videoRect.y + boundingBox.y * root.videoRect.height

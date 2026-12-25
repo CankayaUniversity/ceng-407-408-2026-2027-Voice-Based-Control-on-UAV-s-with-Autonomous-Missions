@@ -8,6 +8,7 @@ class DetectionControllerTest : public UnitTest
 
 private slots:
     void _testDetectsObjectsInVideo();
+    void _testSelection();
     void _testVideoSinkIsReplaced();
     void _testErrorTexts_data();
     void _testErrorTexts();

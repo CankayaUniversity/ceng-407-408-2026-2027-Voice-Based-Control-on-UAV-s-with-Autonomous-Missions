@@ -1,10 +1,13 @@
 # ============================================================================
 # Tracking Module
-# Object detection on live video (worker thread, frame hand-off, preprocessing, YOLO output decoding)
+# Object detection and numbering on live video (worker thread, frame hand-off, preprocessing, YOLO output decoding,
+# tracking, selection)
 # ============================================================================
 
 target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
+        BoxMotionFilter.cc
+        BoxMotionFilter.h
         DetectionController.cc
         DetectionController.h
         DetectionListModel.cc
@@ -21,13 +24,20 @@ target_sources(${CMAKE_PROJECT_NAME}
         LatestFrameMailbox.h
         LetterboxTransform.cc
         LetterboxTransform.h
+        LinearAssignment.cc
+        LinearAssignment.h
         NonMaxSuppression.cc
         NonMaxSuppression.h
         ObjectDetectorInterface.h
+        ObjectSelection.cc
+        ObjectSelection.h
+        ObjectTracker.cc
+        ObjectTracker.h
         PixelFormatLayout.cc
         PixelFormatLayout.h
         TrackingModelResolver.cc
         TrackingModelResolver.h
+        TrackingParameters.h
         TrackingTypes.h
         YoloPostprocessor.cc
         YoloPostprocessor.h

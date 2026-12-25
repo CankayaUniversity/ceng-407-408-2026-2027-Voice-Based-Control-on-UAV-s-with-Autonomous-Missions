@@ -8,6 +8,7 @@
 
 #include "DetectionListModel.h"
 #include "DetectionService.h"
+#include "ObjectSelection.h"
 
 /// \brief Connects object detection to the live video and to the user interface.
 ///
@@ -25,6 +26,7 @@ class DetectionController : public QObject
     /// Explains the Error state to the user, otherwise empty.
     Q_PROPERTY(QString errorText READ errorText NOTIFY stateChanged)
     Q_PROPERTY(DetectionListModel* detections READ detections CONSTANT)
+    Q_PROPERTY(ObjectSelection* selection READ selection CONSTANT)
     /// Video that is analyzed.
     Q_PROPERTY(QVideoSink* videoSink READ videoSink WRITE setVideoSink NOTIFY videoSinkChanged)
 
@@ -52,6 +54,8 @@ public:
 
     DetectionListModel* detections() { return &_detections; }
 
+    ObjectSelection* selection() { return &_selection; }
+
     QVideoSink* videoSink() const { return _videoSink; }
 
     void setVideoSink(QVideoSink* videoSink);
@@ -74,6 +78,7 @@ private:
     const DetectionWorker::DetectorFactory _detectorFactory;  ///< Null to use the engine of this build
     const DetectionConfig _config;
     DetectionListModel _detections;
+    ObjectSelection _selection;
     DetectionService* _service = nullptr;
     QPointer<QVideoSink> _videoSink;
     QString _errorText;

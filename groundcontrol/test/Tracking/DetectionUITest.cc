@@ -159,7 +159,7 @@ void DetectionUITest::_testBoxesFollowVideo()
     QVideoFrame frame = TestFrameSource{format, [](int, int) { return QColor(Qt::gray); }}.frame();
     frame.setRotation(rotation);
     controller->videoSink()->setVideoFrame(frame);
-    controller->detections()->setDetections({{0, 0.9f, QRectF(0.25, 0.5, 0.5, 0.25)}}, {QStringLiteral("thing")});
+    controller->detections()->setObjects({{1, 0, 0.9f, QRectF(0.25, 0.5, 0.5, 0.25)}}, {QStringLiteral("thing")});
 
     // Where the picture must be, derived from its size instead of from what the video item reports.
     const auto expectedRect = [&]() {
@@ -185,7 +185,7 @@ void DetectionUITest::_testBoxesFollowVideo()
     QTRY_VERIFY_WITH_TIMEOUT(!qFuzzyCompare(expectedRect().width(), widthBefore), TestTimeout::mediumMs());
     QTRY_COMPARE_LT_WITH_TIMEOUT(edgeDistance(sceneRect(box), expectedRect()), 1.0, TestTimeout::mediumMs());
 
-    controller->detections()->setDetections({}, {});
+    controller->detections()->setObjects({}, {});
     QTRY_VERIFY_WITH_TIMEOUT(!findBox(), TestTimeout::mediumMs());
 }
 
@@ -199,7 +199,7 @@ void DetectionUITest::_testBoxesFollowLargeVideo()
     QVERIFY(controller && controller->videoSink());
     const QVideoFrameFormat format(QSize(640, 480), QVideoFrameFormat::Format_Y8);
     controller->videoSink()->setVideoFrame(TestFrameSource{format, [](int, int) { return QColor(Qt::gray); }}.frame());
-    controller->detections()->setDetections({{0, 0.9f, QRectF(0, 0, 1, 1)}}, {QStringLiteral("thing")});
+    controller->detections()->setObjects({{1, 0, 0.9f, QRectF(0, 0, 1, 1)}}, {QStringLiteral("thing")});
 
     QQuickItem* const videoOutput = findItem(_rootItem, QStringLiteral("videoContent"));
     QVERIFY(videoOutput);

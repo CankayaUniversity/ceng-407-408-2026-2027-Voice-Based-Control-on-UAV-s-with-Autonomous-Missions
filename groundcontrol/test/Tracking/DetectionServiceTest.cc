@@ -164,8 +164,11 @@ public:
         config.modelDirectories = {modelDirectory.path()};
         config.maxDetectionsPerSecond = kUnlimitedRate;
         config.videoTimeoutMs = TestTimeout::longMs();
+        // Report every detection unchanged, so that it reveals its frame.
+        config.tracking.confirmationHits = 1;
+        config.tracking.confidenceSmoothing = 1.0f;
         service = std::make_unique<DetectionService>([this]() { return std::make_unique<FakeDetector>(engine); });
-        updates = std::make_unique<QSignalSpy>(service.get(), &DetectionService::detectionsUpdated);
+        updates = std::make_unique<QSignalSpy>(service.get(), &DetectionService::objectsUpdated);
         states = std::make_unique<QSignalSpy>(service.get(), &DetectionService::stateChanged);
     }
 
@@ -206,13 +209,18 @@ public:
         QTRY_VERIFY_WITH_TIMEOUT(workerDone, TestTimeout::longMs());
     }
 
+    QList<TrackedObject> lastObjects() const
+    {
+        return updates->isEmpty() ? QList<TrackedObject>() : updates->last().first().value<QList<TrackedObject>>();
+    }
+
     /// Frame numbers of all reported detections; 0 stands for "nothing detected".
     QList<int> reportedFrames() const
     {
         QList<int> numbers;
         for (const QList<QVariant>& arguments : *updates) {
-            const auto detections = arguments.first().value<QList<Detection>>();
-            numbers.append(detections.isEmpty() ? 0 : qRound(detections.first().confidence * 255.0f));
+            const auto objects = arguments.first().value<QList<TrackedObject>>();
+            numbers.append(objects.isEmpty() ? 0 : qRound(objects.first().confidence * 255.0f));
         }
         return numbers;
     }
@@ -256,11 +264,13 @@ void DetectionServiceTest::_testDetectsObjects()
 
     fixture.service->submitFrame(numberedFrame(200));
     QTRY_COMPARE_WITH_TIMEOUT(fixture.updates->size(), 1, TestTimeout::mediumMs());
-    const auto detections = fixture.updates->first().first().value<QList<Detection>>();
-    QCOMPARE(detections.size(), 1);
-    QCOMPARE(detections.first().classId, 0);
-    QCOMPARE(qRound(detections.first().confidence * 255.0f), 200);
-    QCOMPARE(detections.first().rect, QRectF(0.25, 0.25, 0.5, 0.5));
+    const QList<TrackedObject> objects = fixture.lastObjects();
+    QCOMPARE(objects.size(), 1);
+    QCOMPARE(objects.first().id, 1);
+    QCOMPARE(objects.first().classId, 0);
+    QCOMPARE(qRound(objects.first().confidence * 255.0f), 200);
+    QCOMPARE(objects.first().rect, QRectF(0.25, 0.25, 0.5, 0.5));
+    QVERIFY(!objects.first().lost);
 }
 
 void DetectionServiceTest::_testStartAndStop()
@@ -401,15 +411,17 @@ void DetectionServiceTest::_testVideoStops()
 {
     Fixture fixture;
     fixture.config.videoTimeoutMs = 50;
+    fixture.config.tracking.lostTimeoutMs = 50;
     QVERIFY(fixture.startAndWait());
     fixture.service->submitFrame(numberedFrame(110));
 
     // The last boxes must not stay on a frozen picture.
-    QTRY_COMPARE_WITH_TIMEOUT(fixture.reportedFrames(), QList({110, 0}), TestTimeout::mediumMs());
+    QTRY_COMPARE_WITH_TIMEOUT(fixture.reportedFrames(), QList({110, 110, 0}), TestTimeout::mediumMs());
+    QVERIFY(fixture.updates->at(1).first().value<QList<TrackedObject>>().first().lost);
     QCOMPARE(fixture.service->state(), State::Running);
 
     fixture.service->submitFrame(numberedFrame(120));
-    QTRY_COMPARE_WITH_TIMEOUT(fixture.reportedFrames(), QList({110, 0, 120, 0}), TestTimeout::mediumMs());
+    QTRY_COMPARE_WITH_TIMEOUT(fixture.reportedFrames(), QList({110, 110, 0, 120, 120, 0}), TestTimeout::mediumMs());
     QCOMPARE(fixture.engine.loadCount.load(), 1);
 }
 
@@ -430,6 +442,52 @@ void DetectionServiceTest::_testVideoStopsDuringInference()
     fixture.service->submitFrame(numberedFrame(120));
     QTRY_VERIFY_WITH_TIMEOUT(!fixture.updates->isEmpty(), TestTimeout::mediumMs());
     QCOMPARE(fixture.reportedFrames().first(), 120);
+}
+
+void DetectionServiceTest::_testObjectsAreLostWithoutVideo()
+{
+    Fixture fixture;
+    fixture.config.videoTimeoutMs = 50;
+    fixture.config.tracking.lostTimeoutMs = 600;
+    QVERIFY(fixture.startAndWait());
+    QElapsedTimer timer;
+    timer.start();
+    fixture.service->submitFrame(numberedFrame(110));
+    QTRY_VERIFY_WITH_TIMEOUT(!fixture.lastObjects().isEmpty() && fixture.lastObjects().first().lost,
+                             TestTimeout::mediumMs());
+    QCOMPARE(fixture.lastObjects().first().id, 1);
+    QTRY_VERIFY_WITH_TIMEOUT(fixture.lastObjects().isEmpty(), TestTimeout::mediumMs());
+    // Timers may fire up to 5 % early.
+    QCOMPARE_GE(timer.elapsed(), 570);
+}
+
+void DetectionServiceTest::_testShortVideoInterruption()
+{
+    Fixture fixture;
+    fixture.config.videoTimeoutMs = 50;
+    fixture.config.tracking.lostTimeoutMs = TestTimeout::longMs();
+    QVERIFY(fixture.startAndWait());
+    fixture.service->submitFrame(numberedFrame(110));
+    QTRY_VERIFY_WITH_TIMEOUT(!fixture.lastObjects().isEmpty() && fixture.lastObjects().first().lost,
+                             TestTimeout::mediumMs());
+
+    fixture.service->submitFrame(numberedFrame(120));
+    QTRY_VERIFY_WITH_TIMEOUT(fixture.reportedFrames().contains(120), TestTimeout::mediumMs());
+    QCOMPARE(fixture.lastObjects().first().id, 1);
+}
+
+void DetectionServiceTest::_testObjectsAtLowFrameRate()
+{
+    // Three detections per second must not delay a new object by a whole second.
+    Fixture fixture;
+    fixture.config.tracking = TrackingParameters();
+    fixture.config.maxDetectionsPerSecond = 3;
+    QVERIFY(fixture.startAndWait());
+    QTimer video;
+    (void) connect(&video, &QTimer::timeout, this, [&]() { fixture.service->submitFrame(numberedFrame(200)); });
+    video.start(20);
+    QTRY_VERIFY_WITH_TIMEOUT(!fixture.lastObjects().isEmpty(), TestTimeout::mediumMs());
+    QCOMPARE(fixture.updates->size(), 2);
 }
 
 void DetectionServiceTest::_testStartFailure_data()

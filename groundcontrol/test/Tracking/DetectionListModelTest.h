@@ -8,5 +8,5 @@ class DetectionListModelTest : public UnitTest
 
 private slots:
     void _testRoles();
-    void _testUpdatesReuseRows();
+    void _testObjectsKeepTheirRows();
 };
