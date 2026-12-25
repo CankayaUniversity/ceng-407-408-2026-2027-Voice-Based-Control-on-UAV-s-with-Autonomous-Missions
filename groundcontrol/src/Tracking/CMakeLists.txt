@@ -1,10 +1,16 @@
 # ============================================================================
 # Tracking Module
-# Object detection on live video (frame hand-off, preprocessing, YOLO output decoding)
+# Object detection on live video (worker thread, frame hand-off, preprocessing, YOLO output decoding)
 # ============================================================================
 
 target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
+        DetectionService.cc
+        DetectionService.h
+        DetectionTimingStats.cc
+        DetectionTimingStats.h
+        DetectionWorker.cc
+        DetectionWorker.h
         FramePreprocessor.cc
         FramePreprocessor.h
         LatestFrameMailbox.cc

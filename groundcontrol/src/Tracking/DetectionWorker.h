@@ -1,0 +1,91 @@
+#pragma once
+
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QList>
+#include <QtCore/QObject>
+#include <QtCore/QStringList>
+#include <QtMultimedia/QVideoFrame>
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <optional>
+
+#include "DetectionTimingStats.h"
+#include "FramePreprocessor.h"
+#include "LatestFrameMailbox.h"
+#include "ObjectDetectorInterface.h"
+#include "TrackingTypes.h"
+#include "YoloPostprocessor.h"
+
+class QTimer;
+
+/// Upper limit for the detection rate. Keeps CPU time free for the user interface, video decoding and speech
+/// recognition. This is the only place to change it.
+inline constexpr int kDefaultMaxDetectionsPerSecond = 10;
+
+/// \brief Parameters of one detection session.
+struct DetectionConfig
+{
+    QStringList modelDirectories;         ///< Empty to use TrackingModelResolver::searchDirectories()
+    int threadCount = 4;                  ///< CPU threads used by one inference
+    int maxDetectionsPerSecond = kDefaultMaxDetectionsPerSecond;
+    int videoTimeoutMs = 1000;            ///< Detections are cleared if no frame arrives for this long
+    int timingSummaryIntervalMs = 10000;  ///< Time between two timing summaries in the log
+};
+
+/// \brief Loads the model and runs the detection pipeline on a dedicated QThread (DetectionWorkerThread).
+///
+/// Work is tagged with a generation number. invalidate() starts a new generation, which makes everything that is still
+/// queued or running obsolete. The receiver must ignore results of older generations.
+class DetectionWorker : public QObject
+{
+    Q_OBJECT
+
+public:
+    using DetectorFactory = std::function<std::unique_ptr<ObjectDetectorInterface>()>;
+
+    /// A null factory, or a factory returning null, means that this build has no inference engine.
+    explicit DetectionWorker(DetectorFactory detectorFactory, QObject* parent = nullptr);
+    ~DetectionWorker() override;
+
+    /// Hands over the latest video frame. Thread-safe, never blocks on inference.
+    void submitFrame(const QVideoFrame& frame);
+
+    /// Starts a new generation, discards the waiting frame and returns the new generation number. Thread-safe.
+    quint64 invalidate();
+
+public slots:
+    /// Loads the model and reports started() or failed(). Does nothing if the generation is already obsolete.
+    void start(const DetectionConfig& config, quint64 generation);
+
+    /// Releases the model and its memory.
+    void stop();
+
+signals:
+    void started(quint64 generation, const QStringList& labels);
+    void detected(quint64 generation, const QList<Detection>& detections);
+
+    /// The worker has stopped itself and stays stopped until the next start().
+    void failed(quint64 generation, const QString& errorString);
+
+private:
+    void _processLatestFrame();
+    void _fail(quint64 generation, const QString& errorString);
+    void _logTimingSummary();
+
+    // Shared with other threads
+    LatestFrameMailbox _mailbox;
+    std::atomic<quint64> _generation = 0;
+
+    // Worker thread only
+    const DetectorFactory _detectorFactory;
+    DetectionConfig _config;
+    std::unique_ptr<ObjectDetectorInterface> _detector;  ///< Null while stopped
+    std::optional<FramePreprocessor> _preprocessor;
+    YoloPostprocessor _postprocessor;
+    QTimer* const _rateLimitTimer;
+    QElapsedTimer _lastDetectionStart;
+    DetectionTimingStats _timingStats;
+    QElapsedTimer _timingSummaryAge;
+    quint64 _reportedDroppedCount = 0;
+};

@@ -5,6 +5,7 @@
 #include <array>
 #include <exception>
 #include <limits>
+#include <onnxruntime_session_options_config_keys.h>
 
 #include "QGCLoggingCategory.h"
 #include "Runtime/OnnxRuntimeHelper.h"
@@ -52,7 +53,10 @@ bool OnnxYoloDetector::load(const Config& config)
         if (!_environment) {
             _environment.emplace(ORT_LOGGING_LEVEL_WARNING, "QgcTracking");
         }
-        const Ort::SessionOptions options = OnnxRuntimeHelper::createSessionOptions(config.threadCount);
+        Ort::SessionOptions options = OnnxRuntimeHelper::createSessionOptions(config.threadCount);
+        // By default idle threads keep spinning after a run. Detection pauses between frames, so that would burn CPU
+        // time that video decoding and speech recognition need.
+        options.AddConfigEntry(kOrtSessionOptionsConfigForceSpinningStop, "1");
         _session.emplace(*_environment, modelData.constData(), static_cast<size_t>(modelData.size()), options);
 
         if (!_readInputShape() || !_readOutputShape(config.classCount)) {

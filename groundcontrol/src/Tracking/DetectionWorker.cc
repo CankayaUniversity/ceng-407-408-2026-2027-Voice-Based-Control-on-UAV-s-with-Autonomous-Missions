@@ -1,0 +1,154 @@
+#include "DetectionWorker.h"
+
+#include <QtCore/QMetaObject>
+#include <QtCore/QTimer>
+#include <algorithm>
+#include <utility>
+
+#include "QGCLoggingCategory.h"
+#include "TrackingModelResolver.h"
+
+QGC_LOGGING_CATEGORY(DetectionWorkerLog, "Tracking.DetectionWorker")
+
+DetectionWorker::DetectionWorker(DetectorFactory detectorFactory, QObject* parent)
+    : QObject(parent), _detectorFactory(std::move(detectorFactory)), _rateLimitTimer(new QTimer(this))
+{
+    _rateLimitTimer->setSingleShot(true);
+    _rateLimitTimer->setTimerType(Qt::PreciseTimer);
+    (void) connect(_rateLimitTimer, &QTimer::timeout, this, &DetectionWorker::_processLatestFrame);
+}
+
+DetectionWorker::~DetectionWorker() = default;
+
+void DetectionWorker::submitFrame(const QVideoFrame& frame)
+{
+    if (_mailbox.put(frame)) {
+        (void) QMetaObject::invokeMethod(this, &DetectionWorker::_processLatestFrame, Qt::QueuedConnection);
+    }
+}
+
+quint64 DetectionWorker::invalidate()
+{
+    const quint64 generation = ++_generation;
+    _mailbox.clear();
+    return generation;
+}
+
+void DetectionWorker::start(const DetectionConfig& config, quint64 generation)
+{
+    stop();
+    if (generation != _generation) {
+        return;  // Switched off again while this request was queued
+    }
+    _config = config;
+
+    TrackingModel model;
+    QString errorString;
+    const QStringList directories =
+        config.modelDirectories.isEmpty() ? TrackingModelResolver::searchDirectories() : config.modelDirectories;
+
+    _detector = _detectorFactory ? _detectorFactory() : nullptr;
+    if (!_detector) {
+        _fail(generation, QStringLiteral("This build does not support object detection"));
+        return;
+    }
+    if (!TrackingModelResolver::resolve(directories, model, errorString)) {
+        _fail(generation, errorString);
+        return;
+    }
+    if (!_detector->load({model.modelPath, static_cast<int>(model.labels.size()), config.threadCount})) {
+        _fail(generation, _detector->errorString());
+        return;
+    }
+
+    _preprocessor.emplace(_detector->inputSize());
+    _timingSummaryAge.start();
+    _reportedDroppedCount = _mailbox.droppedCount();
+    emit started(generation, model.labels);
+}
+
+void DetectionWorker::stop()
+{
+    _rateLimitTimer->stop();
+    _detector.reset();
+    _preprocessor.reset();
+    _timingStats.reset();
+    _lastDetectionStart.invalidate();
+}
+
+void DetectionWorker::_processLatestFrame()
+{
+    if (!_detector) {
+        _mailbox.clear();
+        return;
+    }
+    if (_rateLimitTimer->isActive()) {
+        return;
+    }
+    if (_lastDetectionStart.isValid()) {
+        const qint64 minimumInterval = Q_INT64_C(1000000000) / std::max(_config.maxDetectionsPerSecond, 1);
+        const qint64 remaining = minimumInterval - _lastDetectionStart.nsecsElapsed();
+        if (remaining > 0) {
+            // The frame stays in the mailbox, so the detection uses whichever frame is the latest by then.
+            _rateLimitTimer->start(static_cast<int>(remaining / 1000000) + 1);
+            return;
+        }
+    }
+
+    // Read before taking the frame: an old frame can then never be reported as belonging to a newer generation.
+    const quint64 generation = _generation;
+    QVideoFrame frame = _mailbox.take();
+    if (!frame.isValid()) {
+        return;
+    }
+
+    QElapsedTimer stageTimer;
+    stageTimer.start();
+    _lastDetectionStart.start();
+    if (!_preprocessor->process(frame)) {
+        _fail(generation, _preprocessor->errorString());
+        return;
+    }
+    frame = QVideoFrame();  // Give the buffer back to the video decoder before the slow part
+    const qint64 preprocessTime = stageTimer.nsecsElapsed();
+
+    stageTimer.start();
+    YoloOutputView output;
+    if (!_detector->infer(_preprocessor->tensor(), output)) {
+        _fail(generation, _detector->errorString());
+        return;
+    }
+    const qint64 inferenceTime = stageTimer.nsecsElapsed();
+
+    stageTimer.start();
+    QList<Detection> detections;
+    if (!_postprocessor.process(output, _preprocessor->transform(), detections)) {
+        _fail(generation, QStringLiteral("Model returned an invalid result"));
+        return;
+    }
+    _timingStats.add(preprocessTime, inferenceTime, stageTimer.nsecsElapsed());
+
+    emit detected(generation, detections);
+    _logTimingSummary();
+}
+
+void DetectionWorker::_fail(quint64 generation, const QString& errorString)
+{
+    // The message may belong to the detector that stop() destroys.
+    const QString message = errorString;
+    stop();
+    emit failed(generation, message);
+}
+
+void DetectionWorker::_logTimingSummary()
+{
+    if (_timingSummaryAge.elapsed() < _config.timingSummaryIntervalMs) {
+        return;
+    }
+    const quint64 droppedCount = _mailbox.droppedCount();
+    qCDebug(DetectionWorkerLog).noquote() << "Detection timing:" << _timingStats.summary() << "- skipped"
+                                          << (droppedCount - _reportedDroppedCount) << "frames";
+    _reportedDroppedCount = droppedCount;
+    _timingStats.reset();
+    _timingSummaryAge.start();
+}

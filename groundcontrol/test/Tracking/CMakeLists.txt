@@ -4,6 +4,8 @@
 
 target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
+        DetectionServiceTest.cc
+        DetectionServiceTest.h
         FramePreprocessorTest.cc
         FramePreprocessorTest.h
         LatestFrameMailboxTest.cc
@@ -22,6 +24,7 @@ target_sources(${CMAKE_PROJECT_NAME}
 
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
+add_qgc_test(DetectionServiceTest LABELS Unit Utilities)
 add_qgc_test(FramePreprocessorTest LABELS Unit Utilities)
 add_qgc_test(LatestFrameMailboxTest LABELS Unit Utilities)
 add_qgc_test(LetterboxTransformTest LABELS Unit Utilities)
