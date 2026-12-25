@@ -49,11 +49,17 @@ QColor colorFromLetter(QChar letter)
     }
 }
 
+/// Width and height of the model input, which is square in all of these tests.
+int modelLength(const FramePreprocessor& preprocessor)
+{
+    return qRound(std::sqrt(preprocessor.tensor().size() / 3.0));
+}
+
 std::array<float, 3> pixelAt(const FramePreprocessor& preprocessor, int x, int y)
 {
-    const QSize size = preprocessor.transform().modelSize();
-    const size_t planeSize = static_cast<size_t>(size.width()) * size.height();
-    const size_t index = static_cast<size_t>(y) * size.width() + x;
+    const size_t length = static_cast<size_t>(modelLength(preprocessor));
+    const size_t planeSize = length * length;
+    const size_t index = static_cast<size_t>(y) * length + x;
     const std::span<const float> tensor = preprocessor.tensor();
     return {tensor[index], tensor[planeSize + index], tensor[2 * planeSize + index]};
 }
@@ -94,8 +100,9 @@ double maxContentDifference(const FramePreprocessor& preprocessor, const QColor&
 bool isPaddingClean(const FramePreprocessor& preprocessor)
 {
     const QRect content = preprocessor.transform().contentRect();
-    for (int y = 0; y < preprocessor.transform().modelSize().height(); ++y) {
-        for (int x = 0; x < preprocessor.transform().modelSize().width(); ++x) {
+    const int length = modelLength(preprocessor);
+    for (int y = 0; y < length; ++y) {
+        for (int x = 0; x < length; ++x) {
             if (!content.contains(x, y) && pixelAt(preprocessor, x, y) != std::array{kPadding, kPadding, kPadding}) {
                 return false;
             }
@@ -301,7 +308,8 @@ void FramePreprocessorTest::_testRotationAndMirroring()
     QVERIFY(preprocessor.process(frame));
 
     const bool portrait = rotation == QtVideo::Rotation::Clockwise90 || rotation == QtVideo::Rotation::Clockwise270;
-    QCOMPARE(preprocessor.transform().sourceSize(), portrait ? size.transposed() : size);
+    const LetterboxTransform expectedTransform(portrait ? size.transposed() : size, kModelSize);
+    QCOMPARE(preprocessor.transform().contentRect(), expectedTransform.contentRect());
     QVERIFY(isPaddingClean(preprocessor));
     QCOMPARE_LT(difference(contentPixelAt(preprocessor, 0.25, 0.25), colorFromLetter(expected[0])), kColorTolerance);
     QCOMPARE_LT(difference(contentPixelAt(preprocessor, 0.75, 0.25), colorFromLetter(expected[1])), kColorTolerance);
@@ -317,7 +325,8 @@ void FramePreprocessorTest::_testViewportCrop()
 
     FramePreprocessor preprocessor(QSize(160, 160));
     QVERIFY(preprocessor.process(TestFrameSource{format, quadrants(size)}.frame()));
-    QCOMPARE(preprocessor.transform().sourceSize(), QSize(28, 20));
+    const LetterboxTransform expectedTransform(QSize(28, 20), QSize(160, 160));
+    QCOMPARE(preprocessor.transform().contentRect(), expectedTransform.contentRect());
     QCOMPARE_LT(maxContentDifference(preprocessor, Qt::green), kColorTolerance);
 }
 

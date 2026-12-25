@@ -3,7 +3,6 @@
 #include <algorithm>
 
 LetterboxTransform::LetterboxTransform(const QSize& sourceSize, const QSize& modelSize)
-    : _sourceSize(sourceSize), _modelSize(modelSize)
 {
     if (sourceSize.isEmpty() || modelSize.isEmpty()) {
         return;

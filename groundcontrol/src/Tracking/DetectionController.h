@@ -18,7 +18,6 @@ class DetectionController : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_DISABLE_COPY_MOVE(DetectionController)
-    Q_MOC_INCLUDE(<QtMultimedia / QVideoSink>)
 
     /// False if this build has no detection engine. The user interface must then not show anything.
     Q_PROPERTY(bool supported READ supported CONSTANT)

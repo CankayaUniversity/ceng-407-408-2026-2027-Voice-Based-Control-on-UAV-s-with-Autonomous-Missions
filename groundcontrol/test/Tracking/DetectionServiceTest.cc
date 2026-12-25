@@ -256,7 +256,7 @@ void DetectionServiceTest::_testDetectsObjects()
 
     fixture.service->submitFrame(numberedFrame(200));
     QTRY_COMPARE_WITH_TIMEOUT(fixture.updates->size(), 1, TestTimeout::mediumMs());
-    const QList<Detection> detections = fixture.service->detections();
+    const auto detections = fixture.updates->first().first().value<QList<Detection>>();
     QCOMPARE(detections.size(), 1);
     QCOMPARE(detections.first().classId, 0);
     QCOMPARE(qRound(detections.first().confidence * 255.0f), 200);
@@ -278,7 +278,6 @@ void DetectionServiceTest::_testStartAndStop()
 
     fixture.service->stop();
     QCOMPARE(fixture.service->state(), State::Stopped);
-    QVERIFY(fixture.service->detections().isEmpty());
     QCOMPARE(fixture.reportedFrames(), QList({200, 0}));
     QTRY_COMPARE_WITH_TIMEOUT(fixture.engine.liveCount.load(), 0, TestTimeout::mediumMs());  // Model released
 
@@ -407,7 +406,6 @@ void DetectionServiceTest::_testVideoStops()
 
     // The last boxes must not stay on a frozen picture.
     QTRY_COMPARE_WITH_TIMEOUT(fixture.reportedFrames(), QList({110, 0}), TestTimeout::mediumMs());
-    QVERIFY(fixture.service->detections().isEmpty());
     QCOMPARE(fixture.service->state(), State::Running);
 
     fixture.service->submitFrame(numberedFrame(120));

@@ -47,9 +47,6 @@ public:
     /// Class names of the loaded model, indexed by Detection::classId.
     QStringList labels() const { return _labels; }
 
-    /// Objects in the most recently analyzed frame.
-    QList<Detection> detections() const { return _detections; }
-
     /// Does nothing if detection is already loading or running.
     void start(const DetectionConfig& config = DetectionConfig());
 
@@ -86,5 +83,5 @@ private:
     DetectionError _error = DetectionError::None;
     QString _errorString;
     QStringList _labels;
-    QList<Detection> _detections;
+    QList<Detection> _detections;  ///< Objects in the most recently analyzed frame
 };

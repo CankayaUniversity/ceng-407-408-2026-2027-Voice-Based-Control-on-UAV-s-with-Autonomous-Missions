@@ -17,10 +17,6 @@ public:
     /// False if either size was empty.
     bool isValid() const { return _contentRect.isValid(); }
 
-    QSize sourceSize() const { return _sourceSize; }
-
-    QSize modelSize() const { return _modelSize; }
-
     /// Area of the model input covered by the video frame, in model input pixels.
     QRect contentRect() const { return _contentRect; }
 
@@ -29,7 +25,5 @@ public:
     QRectF toNormalizedSource(const QRectF& modelRect) const;
 
 private:
-    QSize _sourceSize;
-    QSize _modelSize;
     QRect _contentRect;
 };

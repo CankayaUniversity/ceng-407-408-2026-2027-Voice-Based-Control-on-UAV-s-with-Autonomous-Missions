@@ -31,8 +31,6 @@ void LetterboxTransformTest::_testContentRect()
 
     const LetterboxTransform transform(sourceSize, kModelSize);
     QVERIFY(transform.isValid());
-    QCOMPARE(transform.sourceSize(), sourceSize);
-    QCOMPARE(transform.modelSize(), kModelSize);
     QCOMPARE(transform.contentRect(), expected);
 }
 
