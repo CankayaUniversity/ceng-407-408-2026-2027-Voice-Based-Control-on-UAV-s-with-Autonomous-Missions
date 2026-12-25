@@ -4,16 +4,24 @@
 
 target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
+        FramePreprocessorTest.cc
+        FramePreprocessorTest.h
+        LatestFrameMailboxTest.cc
+        LatestFrameMailboxTest.h
         LetterboxTransformTest.cc
         LetterboxTransformTest.h
         NonMaxSuppressionTest.cc
         NonMaxSuppressionTest.h
+        TestVideoFrame.cc
+        TestVideoFrame.h
         YoloPostprocessorTest.cc
         YoloPostprocessorTest.h
 )
 
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
+add_qgc_test(FramePreprocessorTest LABELS Unit Utilities)
+add_qgc_test(LatestFrameMailboxTest LABELS Unit Utilities)
 add_qgc_test(LetterboxTransformTest LABELS Unit Utilities)
 add_qgc_test(NonMaxSuppressionTest LABELS Unit Utilities)
 add_qgc_test(YoloPostprocessorTest LABELS Unit Utilities)
