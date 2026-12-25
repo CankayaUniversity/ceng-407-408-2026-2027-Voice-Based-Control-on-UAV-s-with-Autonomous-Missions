@@ -12,8 +12,8 @@ constexpr double kSpeedChange = 1.0;            ///< Expected change of the spee
 /// Time in which the predicted speed drops to 37 %. Stops the prediction from running away while an object is lost.
 constexpr double kSpeedDecaySeconds = 3.0;
 
-/// Weight of a newly detected size. The size is not predicted, because partly hidden objects would shrink to nothing.
-constexpr double kSizeGain = 0.5;
+/// Weight of a newly detected size. Low, so that a partly hidden object keeps its real size for a while.
+constexpr double kSizeGain = 0.2;
 
 constexpr double square(double value)
 {
@@ -47,9 +47,9 @@ void BoxMotionFilter::Axis::predict(double seconds, double size)
     velocityVariance = square(decay) * velocityVariance + noise * seconds;
 }
 
-void BoxMotionFilter::Axis::correct(double center, double size)
+void BoxMotionFilter::Axis::correct(double center, double deviation)
 {
-    const double totalVariance = positionVariance + square(kMeasurementDeviation * size);
+    const double totalVariance = positionVariance + square(deviation);
     if (totalVariance <= 0.0) {
         return;
     }
@@ -80,8 +80,12 @@ void BoxMotionFilter::predict(double seconds)
 
 void BoxMotionFilter::correct(const QRectF& rect)
 {
-    _x.correct(rect.center().x(), rect.width());
-    _y.correct(rect.center().y(), rect.height());
+    // An object that is partly hidden has a smaller box with a shifted center, which must not look like a movement. The
+    // center is wrong by up to half of the difference in size.
+    const double widthError = std::abs(rect.width() - _width) / 2.0;
+    const double heightError = std::abs(rect.height() - _height) / 2.0;
+    _x.correct(rect.center().x(), kMeasurementDeviation * rect.width() + widthError);
+    _y.correct(rect.center().y(), kMeasurementDeviation * rect.height() + heightError);
     _width += kSizeGain * (rect.width() - _width);
     _height += kSizeGain * (rect.height() - _height);
 }

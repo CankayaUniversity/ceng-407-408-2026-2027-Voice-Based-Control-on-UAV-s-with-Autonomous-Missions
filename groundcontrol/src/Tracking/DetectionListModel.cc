@@ -1,5 +1,7 @@
 #include "DetectionListModel.h"
 
+#include <algorithm>
+
 DetectionListModel::DetectionListModel(QObject* parent) : QAbstractListModel(parent) {}
 
 void DetectionListModel::setObjects(const QList<TrackedObject>& objects, const QStringList& labels)
@@ -27,6 +29,13 @@ void DetectionListModel::setObjects(const QList<TrackedObject>& objects, const Q
     }
     if (count() != oldCount) {
         emit countChanged();
+    }
+
+    const int visibleCount = static_cast<int>(
+        std::count_if(_objects.cbegin(), _objects.cend(), [](const TrackedObject& object) { return !object.lost; }));
+    if (_visibleCount != visibleCount) {
+        _visibleCount = visibleCount;
+        emit visibleCountChanged();
     }
 }
 

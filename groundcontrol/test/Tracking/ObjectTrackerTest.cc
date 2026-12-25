@@ -223,6 +223,43 @@ void ObjectTrackerTest::_testCrossingObjects()
     QCOMPARE(video.find(2)->classId, secondClass);
 }
 
+void ObjectTrackerTest::_testPartlyHiddenObject_data()
+{
+    QTest::addColumn<double>("speed");
+    QTest::newRow("slow") << 0.08;
+    QTest::newRow("medium") << 0.12;
+    QTest::newRow("fast") << 0.2;
+}
+
+void ObjectTrackerTest::_testPartlyHiddenObject()
+{
+    QFETCH(double, speed);
+    constexpr double kWidth = 0.1;
+    constexpr double kHeight = 0.5;
+
+    // Two people cross. The box of the hidden one only covers its visible part, as real detectors report it.
+    Video video;
+    for (double time = 0.1; time < 0.6 / speed; time += 0.1) {
+        const double front = 0.8 - speed * time;
+        const double back = 0.2 + speed * time;
+        QList<Detection> detections = {detection(kPerson, front, 0.52, 0.85f, kWidth, kHeight)};
+        double left = back - kWidth / 2;
+        double right = back + kWidth / 2;
+        if (back <= front) {
+            right = std::min(right, front - kWidth / 2);
+        } else {
+            left = std::max(left, front + kWidth / 2);
+        }
+        if (right - left > 0.03) {
+            detections.append(detection(kPerson, (left + right) / 2, 0.48, 0.8f, right - left, kHeight));
+        }
+        (void) video.show(detections, 100);
+    }
+    QCOMPARE(ids(video.objects), QList({1, 2}));
+    QVERIFY(video.find(1)->rect.center().x() < 0.3);
+    QVERIFY(video.find(2)->rect.center().x() > 0.7);
+}
+
 void ObjectTrackerTest::_testShortLoss_data()
 {
     QTest::addColumn<double>("speed");
@@ -323,6 +360,23 @@ void ObjectTrackerTest::_testFastMovement()
     QCOMPARE_GT(frameCount, 10);
 }
 
+void ObjectTrackerTest::_testSuddenTurn()
+{
+    // Moves by more than its own width between two frames, and turns back without slowing down.
+    constexpr double kWidth = 0.04;
+    Video video;
+    double x = 0.1;
+    double step = 1.2 * kWidth;
+    for (int i = 0; i < 60; ++i) {
+        if (x + step > 0.9 || x + step < 0.1) {
+            step = -step;
+        }
+        x += step;
+        (void) video.show({detection(kPerson, x, 0.5, 0.8f, kWidth, 0.2)}, 100);
+    }
+    QCOMPARE(ids(video.objects), QList({1}));
+}
+
 void ObjectTrackerTest::_testMovingCamera()
 {
     // The whole picture swings from side to side while four people stand next to each other.
@@ -390,6 +444,23 @@ void ObjectTrackerTest::_testClassChange()
     }
     QCOMPARE(ids(video.objects), QList({1}));
     QCOMPARE(video.objects.first().classId, kTruck);
+}
+
+void ObjectTrackerTest::_testDuplicateIsDiscarded()
+{
+    Video video;
+    for (int i = 0; i < 5; ++i) {
+        (void) video.show({detection(kCar, 0.3)}, 100);
+    }
+    // The car jumps and is seen as a truck for two frames. Then both classes are reported for the same object.
+    for (int i = 0; i < 2; ++i) {
+        (void) video.show({detection(kTruck, 0.36)}, 100);
+    }
+    for (int i = 0; i < 10; ++i) {
+        (void) video.show({detection(kCar, 0.36), detection(kTruck, 0.362, 0.5, 0.6f)}, 100);
+        QCOMPARE(ids(video.objects), QList({1}));
+        QCOMPARE(video.objects.first().classId, kCar);
+    }
 }
 
 void ObjectTrackerTest::_testConfidenceIsSmoothed()

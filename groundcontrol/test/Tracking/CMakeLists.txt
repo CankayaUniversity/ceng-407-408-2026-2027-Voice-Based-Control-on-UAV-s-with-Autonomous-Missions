@@ -57,6 +57,8 @@ if(QGC_ENABLE_TRACKING_ONNX)
             DetectionUITest.h
             OnnxYoloDetectorTest.cc
             OnnxYoloDetectorTest.h
+            TestOnnxModel.cc
+            TestOnnxModel.h
     )
 
     add_qgc_test(DetectionUITest LABELS Integration NoSanitizer TIMEOUT 180)

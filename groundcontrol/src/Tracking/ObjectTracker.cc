@@ -45,6 +45,7 @@ struct ObjectTracker::MatchingRound
     bool sameClass;
     double enlargement;  ///< Added to each side, relative to the box. Finds objects that moved further than their size.
     double minOverlap;   ///< Intersection over union
+    bool fromLastSeen = false;  ///< Compare with the last detected position instead of the predicted one
 };
 
 void ObjectTracker::reset(const TrackingParameters& parameters)
@@ -62,6 +63,7 @@ QList<TrackedObject> ObjectTracker::update(const QList<Detection>& detections, q
         {TrackGroup::Recent, true, false, 0.0, kSameObjectOverlap},
         {TrackGroup::Lost, true, true, 0.0, 0.2},
         {TrackGroup::Recent, true, true, 0.5, 0.1},
+        {TrackGroup::Recent, true, true, 0.5, 0.1, true},  // The object has suddenly changed its direction.
         {TrackGroup::Lost, true, true, 0.25, 0.1},
         {TrackGroup::New, true, true, 0.5, 0.1},
     };
@@ -73,8 +75,10 @@ QList<TrackedObject> ObjectTracker::update(const QList<Detection>& detections, q
     }
 
     // An unconfirmed object must be detected in every frame. This removes most false detections.
+    _discardDuplicates();
     std::erase_if(_tracks, [](const Track& track) { return track.id == 0 && !track.matched; });
     _addNewTracks(detections, used, timeMs);
+    _confirmTracks(timeMs);
 
     QList<TrackedObject> objects;
     for (Track& track : _tracks) {
@@ -126,12 +130,13 @@ void ObjectTracker::_match(const MatchingRound& round, const QList<Detection>& d
     std::vector<double> scores;
     scores.reserve(tracks.size() * candidates.size());
     for (const Track* const track : tracks) {
+        const QRectF& expected = round.fromLastSeen ? track->lastSeenRect : track->rect;
         for (const qsizetype candidate : candidates) {
             const Detection& detection = detections[candidate];
             double overlap = 0.0;
             if ((!round.sameClass || detection.classId == track->classId) &&
-                (round.enlargement <= 0.0 || haveSimilarSize(track->rect, detection.rect))) {
-                overlap = NonMaxSuppression::intersectionOverUnion(enlarged(track->rect, round.enlargement),
+                (round.enlargement <= 0.0 || haveSimilarSize(expected, detection.rect))) {
+                overlap = NonMaxSuppression::intersectionOverUnion(enlarged(expected, round.enlargement),
                                                                    enlarged(detection.rect, round.enlargement));
             }
             scores.push_back(overlap >= round.minOverlap ? overlap : 0.0);
@@ -145,6 +150,31 @@ void ObjectTracker::_match(const MatchingRound& round, const QList<Detection>& d
             const qsizetype detectionIndex = candidates[static_cast<size_t>(assignment[i])];
             used[static_cast<size_t>(detectionIndex)] = true;
             _applyDetection(*tracks[i], detections[detectionIndex], timeMs);
+        }
+    }
+}
+
+void ObjectTracker::_discardDuplicates()
+{
+    // E.g. a truck that turns out to be the known bus, which was not recognized for a moment
+    for (Track& track : _tracks) {
+        const bool duplicate =
+            track.id == 0 && std::any_of(_tracks.cbegin(), _tracks.cend(), [&track](const Track& other) {
+                return other.id > 0 && other.matched &&
+                       NonMaxSuppression::intersectionOverUnion(other.rect, track.rect) >= kSameObjectOverlap;
+            });
+        if (duplicate) {
+            track.matched = false;
+        }
+    }
+}
+
+void ObjectTracker::_confirmTracks(qint64 timeMs)
+{
+    for (Track& track : _tracks) {
+        const bool seenLongEnough = track.hitCount >= 2 && timeMs - track.firstSeen >= _parameters.confirmationTimeMs;
+        if (track.id == 0 && (track.hitCount >= _parameters.confirmationHits || seenLongEnough)) {
+            track.id = ++_lastId;
         }
     }
 }
@@ -176,6 +206,7 @@ void ObjectTracker::_applyDetection(Track& track, const Detection& detection, qi
 {
     track.motion.correct(detection.rect);
     track.rect = detection.rect;
+    track.lastSeenRect = detection.rect;
     track.lastSeen = timeMs;
     track.matched = true;
     track.confidence += _parameters.confidenceSmoothing * (detection.confidence - track.confidence);
@@ -189,8 +220,4 @@ void ObjectTracker::_applyDetection(Track& track, const Detection& detection, qi
     }
 
     ++track.hitCount;
-    const bool seenLongEnough = track.hitCount >= 2 && timeMs - track.firstSeen >= _parameters.confirmationTimeMs;
-    if (track.id == 0 && (track.hitCount >= _parameters.confirmationHits || seenLongEnough)) {
-        track.id = ++_lastId;
-    }
 }

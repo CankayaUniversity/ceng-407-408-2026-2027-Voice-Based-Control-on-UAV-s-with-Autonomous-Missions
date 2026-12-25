@@ -30,6 +30,7 @@ private:
     {
         BoxMotionFilter motion;
         QRectF rect = {};  ///< Detected or predicted position in the current frame
+        QRectF lastSeenRect = {};
         qint64 firstSeen = 0;
         qint64 lastSeen = 0;
         std::map<int, float> classScores = {};  ///< Decides the class if the model changes its mind
@@ -45,6 +46,8 @@ private:
 
     void _predict(qint64 timeMs);
     void _match(const MatchingRound& round, const QList<Detection>& detections, std::vector<bool>& used, qint64 timeMs);
+    void _discardDuplicates();
+    void _confirmTracks(qint64 timeMs);
     void _addNewTracks(const QList<Detection>& detections, std::vector<bool>& used, qint64 timeMs);
     void _applyDetection(Track& track, const Detection& detection, qint64 timeMs);
 

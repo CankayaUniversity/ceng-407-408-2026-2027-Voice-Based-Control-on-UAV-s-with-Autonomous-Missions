@@ -58,6 +58,9 @@ qt_add_qml_module(TrackingModule
     VERSION 1.0
     RESOURCE_PREFIX /qml
     QML_FILES
+        DetectedObjectsPanel.qml
+        DetectionBadge.qml
+        DetectionCard.qml
         DetectionOverlay.qml
         DetectionToggleButton.qml
     NO_PLUGIN

@@ -13,6 +13,7 @@ void DetectionListModelTest::_testRoles()
     model.setObjects({{3, 1, 0.75f, rect}, {5, 7, 0.5f, rect, true}},
                      {QStringLiteral("person"), QStringLiteral("car")});
 
+    QCOMPARE(model.visibleCount(), 1);
     QCOMPARE(model.count(), 2);
     QCOMPARE(model.data(model.index(0), DetectionListModel::ObjectIdRole).toInt(), 3);
     QCOMPARE(model.data(model.index(0), DetectionListModel::LabelRole).toString(), QStringLiteral("car"));

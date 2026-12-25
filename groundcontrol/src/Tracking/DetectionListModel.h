@@ -16,6 +16,8 @@ class DetectionListModel : public QAbstractListModel
     QML_ELEMENT
     QML_UNCREATABLE("")
     Q_PROPERTY(int count READ count NOTIFY countChanged)
+    /// Number of objects that are not lost.
+    Q_PROPERTY(int visibleCount READ visibleCount NOTIFY visibleCountChanged)
 
 public:
     enum Role
@@ -31,6 +33,8 @@ public:
 
     int count() const { return static_cast<int>(_objects.size()); }
 
+    int visibleCount() const { return _visibleCount; }
+
     /// objects must be ordered by number. labels is indexed by TrackedObject::classId.
     void setObjects(const QList<TrackedObject>& objects, const QStringList& labels);
 
@@ -40,10 +44,12 @@ public:
 
 signals:
     void countChanged();
+    void visibleCountChanged();
 
 private:
     void _removeRow(int row);
 
     QList<TrackedObject> _objects;
     QStringList _labels;
+    int _visibleCount = 0;
 };

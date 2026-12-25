@@ -9,7 +9,9 @@
 
 #include "DetectionController.h"
 #include "Fact.h"
+#include "QGCPalette.h"
 #include "SettingsManager.h"
+#include "TestOnnxModel.h"
 #include "TestVideoFrame.h"
 #include "VideoSettings.h"
 
@@ -36,6 +38,25 @@ QQuickItem* findItem(QQuickItem* root, const QString& objectName)
         }
     }
     return nullptr;
+}
+
+/// Finds the first item of a QML component, e.g. "PipView" for PipView.qml.
+QQuickItem* findComponent(QQuickItem* root, const QByteArray& typeName)
+{
+    if (QByteArray(root->metaObject()->className()).startsWith(typeName + "_QMLTYPE")) {
+        return root;
+    }
+    for (QQuickItem* const child : root->childItems()) {
+        if (QQuickItem* const found = findComponent(child, typeName)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+TrackedObject object(int id, float confidence = 0.9f, bool lost = false)
+{
+    return {id, id % 2, confidence, QRectF(0.1 * (id % 8), 0.25, 0.2, 0.5), lost};
 }
 
 /// Largest distance between corresponding edges.
@@ -227,4 +248,293 @@ void DetectionUITest::_testBoxesFollowLargeVideo()
     const auto restoreView = qScopeGuard([=]() { (void) QMetaObject::invokeMethod(pipView, "_swapPip"); });
     QTRY_VERIFY_WITH_TIMEOUT(box->width() > 2 * smallWidth && boxFitsPicture(), TestTimeout::mediumMs());
     QVERIFY(verifyVisibility(QStringLiteral("detectionToggleButton"), true, QStringLiteral("large video")));
+}
+
+DetectionController* DetectionUITest::_controller() const
+{
+    return _engine->singletonInstance<DetectionController*>("QGC", "DetectionController");
+}
+
+void DetectionUITest::_startDetection()
+{
+    QFile model(_modelDirectory.filePath(QStringLiteral("broken.onnx")));
+    QVERIFY(model.open(QIODevice::WriteOnly) && model.write(TestOnnxModel::validModel()) > 0);
+    model.close();
+    QFile labels(_modelDirectory.filePath(QStringLiteral("broken.labels.txt")));
+    QVERIFY(labels.open(QIODevice::WriteOnly) && labels.write("person\ncar") > 0);
+    labels.close();
+
+    startUI();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(_controller());
+    QVERIFY(verifyVisibility(QStringLiteral("detectedPanel"), false, QStringLiteral("detection off")));
+    QVERIFY(clickButton(QStringLiteral("detectionToggleButton")));
+    QTRY_COMPARE_WITH_TIMEOUT(_controller()->state(), DetectionController::State::On, TestTimeout::mediumMs());
+    QVERIFY(verifyVisibility(QStringLiteral("detectedPanel"), true, QStringLiteral("detection on")));
+}
+
+bool DetectionUITest::_waitForPanel() const
+{
+    const QQuickItem* const panel = findItem(_rootItem, QStringLiteral("detectedPanel"));
+    return QTest::qWaitFor(
+        [panel]() {
+            const double height =
+                std::min(panel->property("cardHeight").toDouble(), panel->property("maximumHeight").toDouble());
+            return qAbs(panel->height() - height) < 0.5 &&
+                   qAbs(panel->width() - panel->property("cardWidth").toDouble()) < 0.5;
+        },
+        TestTimeout::mediumMs());
+}
+
+void DetectionUITest::_showObjects(const QList<TrackedObject>& objects)
+{
+    const QStringList labels = {QStringLiteral("person"), QStringLiteral("car")};
+    _controller()->detections()->setObjects(objects, labels);
+    _controller()->selection()->setObjects(objects, labels);
+}
+
+void DetectionUITest::_testPanel()
+{
+    _startDetection();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(verifyText(QStringLiteral("detectedCount"), QStringLiteral("0"), QStringLiteral("no objects")));
+    QVERIFY(verifyVisibility(QStringLiteral("detectedEmptyText"), false, QStringLiteral("collapsed")));
+    QVERIFY(clickButton(QStringLiteral("detectedPanelHeader")));
+    QVERIFY(verifyVisibility(QStringLiteral("detectedEmptyText"), true, QStringLiteral("expanded")));
+
+    _showObjects({object(1, 0.87f), object(2, 0.5f)});
+    QVERIFY(verifyText(QStringLiteral("detectedCount"), QStringLiteral("2"), QStringLiteral("two objects")));
+    QVERIFY(verifyVisibility(QStringLiteral("detectedEmptyText"), false, QStringLiteral("two objects")));
+    QVERIFY(verifyText(QStringLiteral("detectedCardStatus1"), QStringLiteral("87%"), QStringLiteral("first card")));
+
+    // New values must neither move nor resize the cards.
+    const QQuickItem* const secondCard = findVisibleItem(_rootItem, QStringLiteral("detectedCard2"));
+    const QQuickItem* const secondStatus = findVisibleItem(_rootItem, QStringLiteral("detectedCardStatus2"));
+    QVERIFY(secondCard && secondStatus);
+    const QQuickItem* const badge = secondStatus->parentItem()->parentItem();
+    QVERIFY(_waitForPanel());
+    const QRectF cardRect = sceneRect(secondCard);
+    const double badgeWidth = badge->width();
+    for (const float confidence : {0.05f, 1.0f, 0.63f}) {
+        _showObjects({object(1, 1.0f - confidence), object(2, confidence)});
+        QCOMPARE(findVisibleItem(_rootItem, QStringLiteral("detectedCard2")), secondCard);
+        QCOMPARE(sceneRect(secondCard), cardRect);
+        QCOMPARE(badge->width(), badgeWidth);
+    }
+    _showObjects({object(1), object(2, 0.63f, true)});
+    QVERIFY(verifyText(QStringLiteral("detectedCardStatus2"), QStringLiteral("Lost"), QStringLiteral("lost object")));
+    QVERIFY(verifyText(QStringLiteral("detectedCount"), QStringLiteral("1"), QStringLiteral("lost object")));
+    QCOMPARE(sceneRect(secondCard), cardRect);
+    QCOMPARE(badge->width(), badgeWidth);
+
+    QVERIFY(clickButton(QStringLiteral("detectedPanelHeader")));
+    QVERIFY(verifyVisibility(QStringLiteral("detectedCard1"), false, QStringLiteral("collapsed")));
+    QVERIFY(clickButton(QStringLiteral("detectionToggleButton")));
+    QVERIFY(verifyVisibility(QStringLiteral("detectedPanel"), false, QStringLiteral("detection off")));
+}
+
+void DetectionUITest::_testSelection_data()
+{
+    QTest::addColumn<QGCPalette::Theme>("theme");
+    QTest::newRow("light") << QGCPalette::Light;
+    QTest::newRow("dark") << QGCPalette::Dark;
+}
+
+void DetectionUITest::_testSelection()
+{
+    QFETCH(QGCPalette::Theme, theme);
+
+    _startDetection();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    const QGCPalette::Theme previousTheme = QGCPalette::globalTheme();
+    const auto restoreTheme = qScopeGuard([=]() { QGCPalette::setGlobalTheme(previousTheme); });
+    QGCPalette::setGlobalTheme(theme);
+    const QGCPalette palette;
+
+    QVERIFY(clickButton(QStringLiteral("detectedPanelHeader")));
+    _showObjects({object(1), object(2)});
+    const ObjectSelection* const selection = _controller()->selection();
+
+    /// Color of the outline of the video box that belongs to an object.
+    const auto outline = [&](int id) -> const QQuickItem* {
+        QList<QQuickItem*> pending = {_rootItem};
+        while (!pending.isEmpty()) {
+            QQuickItem* const item = pending.takeLast();
+            if (item->objectName() == QStringLiteral("detectionBox") && item->property("objectId").toInt() == id) {
+                return findItem(item, QStringLiteral("detectionOutline"));
+            }
+            pending.append(item->childItems());
+        }
+        return nullptr;
+    };
+    const auto borderColor = [](const QQuickItem* item) {
+        return item->property("border").value<QObject*>()->property("color").value<QColor>();
+    };
+    const auto borderWidth = [](const QQuickItem* item) {
+        return item->property("border").value<QObject*>()->property("width").toDouble();
+    };
+    const auto isHighlighted = [&](int id) {
+        const QQuickItem* const card = findVisibleItem(_rootItem, QStringLiteral("detectedCard%1").arg(id));
+        const QQuickItem* const box = outline(id);
+        const QColor accent = card->property("accentColor").value<QColor>();
+        return box && accent == palette.colorBlue() && borderColor(box) == palette.colorBlue();
+    };
+    const auto isNeutral = [&](int id) {
+        const QQuickItem* const card = findVisibleItem(_rootItem, QStringLiteral("detectedCard%1").arg(id));
+        const QQuickItem* const box = outline(id);
+        const QColor accent = card->property("accentColor").value<QColor>();
+        return box && accent == palette.colorGrey() && borderColor(box) == palette.text();
+    };
+
+    QTRY_VERIFY_WITH_TIMEOUT(isNeutral(1) && isNeutral(2), TestTimeout::mediumMs());
+    const QQuickItem* const labelText = findItem(outline(1)->parentItem(), QStringLiteral("detectionLabelText"));
+    QVERIFY(labelText);
+    QCOMPARE(labelText->property("text").toString(), QStringLiteral("car #1 90%"));
+
+    QVERIFY(_waitForPanel());
+    QVERIFY(clickButton(QStringLiteral("detectedCard1")));
+    QCOMPARE(selection->objectId(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(isHighlighted(1) && isNeutral(2), TestTimeout::mediumMs());
+    QCOMPARE_GT(borderWidth(outline(1)), borderWidth(outline(2)));
+
+    QVERIFY(clickButton(QStringLiteral("detectedCard2")));
+    QCOMPARE(selection->objectId(), 2);
+    QTRY_VERIFY_WITH_TIMEOUT(isNeutral(1) && isHighlighted(2), TestTimeout::mediumMs());
+
+    // A lost object stays selected, but its box is hidden.
+    _showObjects({object(1), object(2, 0.9f, true)});
+    QCOMPARE(selection->state(), ObjectSelection::State::Lost);
+    QVERIFY(verifyText(QStringLiteral("detectedCardStatus2"), QStringLiteral("Lost"), QStringLiteral("selected")));
+    QCOMPARE(outline(2)->parentItem()->property("visible").toBool(), false);
+    _showObjects({object(1)});
+    QCOMPARE(selection->state(), ObjectSelection::State::None);
+    QTRY_VERIFY_WITH_TIMEOUT(isNeutral(1), TestTimeout::mediumMs());
+
+    QVERIFY(_waitForPanel());
+    QVERIFY(clickButton(QStringLiteral("detectedCard1")));
+    QCOMPARE(selection->objectId(), 1);
+    QVERIFY(clickButton(QStringLiteral("detectedCard1")));
+    QCOMPARE(selection->objectId(), 0);
+}
+
+void DetectionUITest::_testPanelLayout_data()
+{
+    QTest::addColumn<QSize>("windowSize");
+    QTest::addColumn<double>("videoWidth");  // Relative to the window
+
+    QTest::newRow("small") << QSize(1024, 640) << 0.2;
+    QTest::newRow("medium") << QSize(1280, 720) << 0.2;
+    QTest::newRow("medium-large-video") << QSize(1280, 720) << 0.5;
+    QTest::newRow("large") << QSize(1920, 1080) << 0.2;
+    QTest::newRow("large-large-video") << QSize(1920, 1080) << 0.6;
+}
+
+void DetectionUITest::_testPanelLayout()
+{
+    QFETCH(QSize, windowSize);
+    QFETCH(double, videoWidth);
+
+    _startDetection();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    _window->resize(windowSize);
+    QTRY_COMPARE_WITH_TIMEOUT(_window->size(), windowSize, TestTimeout::mediumMs());
+
+    QQuickItem* const taskList = findComponent(_rootItem, "VoiceCommandExecutionPanel");
+    QQuickItem* const pushToTalk = findComponent(_rootItem, "PushToTalkButton");
+    QQuickItem* const video = findComponent(_rootItem, "PipView");
+    const QQuickItem* const detectButton = findItem(_rootItem, QStringLiteral("detectionToggleButton"));
+    QQuickItem* const panel = findVisibleItem(_rootItem, QStringLiteral("detectedPanel"));
+    QVERIFY(taskList && pushToTalk && video && detectButton && panel);
+    (void) pushToTalk->setProperty("visible", true);  // Hidden without a microphone
+    (void) video->setProperty("_pipSize", videoWidth * windowSize.width());
+    QTRY_VERIFY_WITH_TIMEOUT(qAbs(video->width() - videoWidth * windowSize.width()) < 1.0, TestTimeout::mediumMs());
+
+    // Checked at every step of the animations, not only at the end.
+    QString problem;
+    const auto check = [&]() {
+        const QRectF rect = sceneRect(panel);
+        for (const QQuickItem* const other :
+             {static_cast<const QQuickItem*>(taskList), static_cast<const QQuickItem*>(pushToTalk),
+              static_cast<const QQuickItem*>(video), detectButton}) {
+            const QRectF overlap = rect.intersected(sceneRect(other));
+            if (problem.isEmpty() && overlap.width() > 0.5 && overlap.height() > 0.5) {
+                problem = QStringLiteral("%1 covers %2 pixels")
+                              .arg(QLatin1String(other->metaObject()->className()))
+                              .arg(overlap.height());
+            }
+        }
+    };
+    const QObject checkContext;  // Ends the checks before the user interface is destroyed
+    for (QQuickItem* const item : {panel, taskList}) {
+        (void) connect(item, &QQuickItem::heightChanged, &checkContext, check);
+        (void) connect(item, &QQuickItem::widthChanged, &checkContext, check);
+    }
+    QList<TrackedObject> objects;
+    for (int id = 1; id <= 30; ++id) {
+        objects.append(object(id));
+    }
+    _showObjects(objects);
+    QVERIFY(clickButton(QStringLiteral("detectedPanelHeader")));
+    QVERIFY(_waitForPanel());
+    check();
+    QVERIFY2(problem.isEmpty(), qPrintable(problem));
+    const double heightBefore = panel->height();
+
+    (void) taskList->setProperty("expanded", true);
+    QTRY_VERIFY_WITH_TIMEOUT(taskList->height() > 100 && panel->height() < heightBefore, TestTimeout::mediumMs());
+    QVERIFY(_waitForPanel());
+    (void) taskList->setProperty("expanded", false);
+    QTRY_VERIFY_WITH_TIMEOUT(qAbs(panel->height() - heightBefore) < 0.5, TestTimeout::mediumMs());
+    check();
+    QVERIFY2(problem.isEmpty(), qPrintable(problem));
+}
+
+void DetectionUITest::_testPanelMatchesTaskList_data()
+{
+    _testSelection_data();
+}
+
+void DetectionUITest::_testPanelMatchesTaskList()
+{
+    QFETCH(QGCPalette::Theme, theme);
+
+    _startDetection();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    const QGCPalette::Theme previousTheme = QGCPalette::globalTheme();
+    const auto restoreTheme = qScopeGuard([=]() { QGCPalette::setGlobalTheme(previousTheme); });
+    QGCPalette::setGlobalTheme(theme);
+
+    // The background is the item that contains the mouse area of the header.
+    const QQuickItem* const taskList = findComponent(_rootItem, "VoiceCommandExecutionPanel");
+    const QQuickItem* const header = findItem(_rootItem, QStringLiteral("detectedPanelHeader"));
+    QVERIFY(taskList && header);
+    const QQuickItem* taskListCard = nullptr;
+    for (const QQuickItem* const child : taskList->childItems()) {
+        if (!child->childItems().isEmpty()) {
+            taskListCard = child;
+        }
+    }
+    QVERIFY(taskListCard);
+    const QQuickItem* const panelCard = header->parentItem();
+    const auto look = [](const QQuickItem* card) {
+        const auto* const border = card->property("border").value<QObject*>();
+        return QStringLiteral("%1 %2 %3 %4 %5 %6")
+            .arg(card->property("color").value<QColor>().name(QColor::HexArgb),
+                 border->property("color").value<QColor>().name(QColor::HexArgb))
+            .arg(border->property("width").toDouble())
+            .arg(card->property("radius").toDouble())
+            .arg(card->width())
+            .arg(card->height());
+    };
+    QTRY_COMPARE_WITH_TIMEOUT(look(panelCard), look(taskListCard), TestTimeout::mediumMs());
 }

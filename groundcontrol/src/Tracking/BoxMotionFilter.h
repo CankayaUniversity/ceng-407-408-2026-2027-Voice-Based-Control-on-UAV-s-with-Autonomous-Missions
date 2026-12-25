@@ -31,7 +31,7 @@ private:
 
         Axis(double center, double size);
         void predict(double seconds, double size);
-        void correct(double center, double size);
+        void correct(double center, double deviation);
     };
 
     Axis _x;

@@ -3,7 +3,7 @@ import QtQuick
 import QGroundControl
 import QGroundControl.Controls
 
-/// Draws a labeled box around every detected object on top of the live video.
+/// Draws a labeled box around every detected object on top of the live video, and highlights the selected one.
 Item {
     id: root
 
@@ -41,12 +41,17 @@ Item {
             id: detectionItem
             objectName: "detectionBox"
 
+            required property int objectId
             required property string label
             required property real confidence
             required property rect boundingBox
             required property bool lost
 
+            readonly property bool selected: DetectionController.selection.objectId === objectId
+            readonly property color boxColor: selected ? qgcPal.colorBlue : qgcPal.text
+
             visible: !lost
+            z: selected ? 1 : 0
 
             x: root.videoRect.x + boundingBox.x * root.videoRect.width
             y: root.videoRect.y + boundingBox.y * root.videoRect.height
@@ -66,17 +71,28 @@ Item {
                 anchors.margins: -1
                 color: "transparent"
                 radius: boxOutline.radius + 1
-                border.width: root._lineWidth + 2
+                border.width: boxOutline.border.width + 2
                 border.color: qgcPal.windowTransparent
             }
 
             Rectangle {
                 id: boxOutline
+                objectName: "detectionOutline"
                 anchors.fill: parent
-                color: "transparent"
+                color: detectionItem.selected
+                       ? Qt.rgba(qgcPal.colorBlue.r, qgcPal.colorBlue.g, qgcPal.colorBlue.b, 0.14)
+                       : "transparent"
                 radius: ScreenTools.defaultFontPixelWidth * 0.35
-                border.width: root._lineWidth
-                border.color: qgcPal.buttonHighlight
+                border.width: detectionItem.selected ? root._lineWidth * 2 : root._lineWidth
+                border.color: detectionItem.boxColor
+
+                Behavior on color {
+                    ColorAnimation { duration: 180 }
+                }
+
+                Behavior on border.color {
+                    ColorAnimation { duration: 180 }
+                }
             }
 
             // Above the box if there is room, otherwise inside it, and never outside the visible part of the video
@@ -88,12 +104,16 @@ Item {
                 height: labelText.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.2
                 radius: boxOutline.radius
                 color: qgcPal.windowTransparent
+                border.width: detectionItem.selected ? 1.5 : 0
+                border.color: qgcPal.colorBlue
                 visible: root._showLabels
 
                 QGCLabel {
                     id: labelText
+                    objectName: "detectionLabelText"
                     anchors.centerIn: parent
-                    text: qsTr("%1 %2%").arg(detectionItem.label).arg(Math.round(detectionItem.confidence * 100))
+                    text: qsTr("%1 #%2 %3%").arg(detectionItem.label).arg(detectionItem.objectId)
+                                            .arg(Math.round(detectionItem.confidence * 100))
                     textFormat: Text.PlainText
                     font.pointSize: ScreenTools.smallFontPointSize
                     font.bold: true

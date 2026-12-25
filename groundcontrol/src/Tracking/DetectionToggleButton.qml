@@ -45,52 +45,20 @@ Item {
 
     QGCPalette { id: qgcPal; colorGroupEnabled: true }
 
-    // Soft drop shadow matching the Task List
-    Rectangle {
-        x: card.x
-        y: card.y + 2
-        width: card.width
-        height: card.height
-        radius: card.radius
-        color: Qt.rgba(0, 0, 0, 0.24)
-    }
-
-    Rectangle {
+    DetectionCard {
         id: card
 
         readonly property real _headerHeight: Math.max(ScreenTools.defaultFontPixelHeight * 2.35,
                                                        ScreenTools.minTouchPixels * 0.8)
 
-        width: root._hasError ? ScreenTools.defaultFontPixelWidth * 40
-                              : headerRow.implicitWidth + ScreenTools.defaultFontPixelWidth * 2.6
-        height: _headerHeight + (root._hasError ? errorRow.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.75 : 0)
-        radius: ScreenTools.defaultFontPixelWidth / 2
+        cardWidth: root._hasError ? ScreenTools.defaultFontPixelWidth * 40
+                                  : headerRow.implicitWidth + ScreenTools.defaultFontPixelWidth * 2.6
+        cardHeight: _headerHeight
+                    + (root._hasError ? errorRow.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.75 : 0)
         color: headerMouse.containsMouse && !root._hasError ? qgcPal.toolStripHoverColor : qgcPal.windowTransparent
-        border.width: 1
-        border.color: DetectionController.state === DetectionController.Off
-                      ? Qt.rgba(qgcPal.text.r, qgcPal.text.g, qgcPal.text.b, 0.16)
-                      : root._accentColor
-        clip: true
-
-        Behavior on width {
-            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
-        }
-
-        Behavior on height {
-            NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
-        }
-
-        Behavior on color {
-            ColorAnimation { duration: 150 }
-        }
-
-        Behavior on border.color {
-            ColorAnimation { duration: 180 }
-        }
-
-        DeadMouseArea {
-            anchors.fill: parent
-        }
+        borderColor: DetectionController.state === DetectionController.Off
+                     ? Qt.rgba(qgcPal.text.r, qgcPal.text.g, qgcPal.text.b, 0.16)
+                     : root._accentColor
 
         Rectangle {
             anchors.fill: headerMouse
@@ -146,49 +114,35 @@ Item {
                 color: qgcPal.text
             }
 
-            // Status badge matching the counter of the Task List
-            Rectangle {
-                readonly property color _baseColor: DetectionController.state === DetectionController.Off
-                                                    ? qgcPal.text : root._accentColor
+            DetectionBadge {
+                accentColor: DetectionController.state === DetectionController.Off ? qgcPal.text : root._accentColor
 
-                radius: ScreenTools.defaultFontPixelWidth * 0.35
-                color: Qt.rgba(_baseColor.r, _baseColor.g, _baseColor.b, 0.16)
-                border.color: Qt.rgba(_baseColor.r, _baseColor.g, _baseColor.b, 0.55)
-                border.width: 1
-                implicitWidth: statusRow.implicitWidth + ScreenTools.defaultFontPixelWidth * 1.1
-                implicitHeight: statusRow.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.25
+                QGCColoredImage {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: ScreenTools.defaultFontPixelHeight * 0.75
+                    height: width
+                    sourceSize.height: height
+                    source: "qrc:/InstrumentValueIcons/refresh.svg"
+                    color: qgcPal.text
+                    fillMode: Image.PreserveAspectFit
+                    mipmap: true
+                    visible: root._isLoading
 
-                RowLayout {
-                    id: statusRow
-                    anchors.centerIn: parent
-                    spacing: ScreenTools.defaultFontPixelWidth * 0.4
-
-                    QGCColoredImage {
-                        implicitWidth: ScreenTools.defaultFontPixelHeight * 0.75
-                        implicitHeight: implicitWidth
-                        sourceSize.height: height
-                        source: "qrc:/InstrumentValueIcons/refresh.svg"
-                        color: qgcPal.text
-                        fillMode: Image.PreserveAspectFit
-                        mipmap: true
-                        visible: root._isLoading
-
-                        RotationAnimation on rotation {
-                            from: 0
-                            to: 360
-                            duration: 900
-                            loops: Animation.Infinite
-                            running: root._isLoading && root.visible
-                        }
+                    RotationAnimation on rotation {
+                        from: 0
+                        to: 360
+                        duration: 900
+                        loops: Animation.Infinite
+                        running: root._isLoading && root.visible
                     }
+                }
 
-                    QGCLabel {
-                        objectName: "detectionStatus"
-                        text: root._statusText
-                        font.pointSize: ScreenTools.smallFontPointSize
-                        font.bold: true
-                        color: qgcPal.text
-                    }
+                QGCLabel {
+                    objectName: "detectionStatus"
+                    text: root._statusText
+                    font.pointSize: ScreenTools.smallFontPointSize
+                    font.bold: true
+                    color: qgcPal.text
                 }
             }
         }
