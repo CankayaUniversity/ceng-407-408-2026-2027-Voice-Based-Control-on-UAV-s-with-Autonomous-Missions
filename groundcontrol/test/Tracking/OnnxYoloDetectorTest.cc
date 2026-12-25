@@ -234,7 +234,7 @@ void OnnxYoloDetectorTest::_testRealModel()
     QString errorString;
     const bool resolved =
         TrackingModelResolver::resolve(TrackingModelResolver::searchDirectories(), model, errorString);
-    if (!resolved && errorString.startsWith(QStringLiteral("No object detection model"))) {
+    if (!resolved && model.modelPath.isEmpty()) {
         QSKIP(qPrintable(errorString));
     }
     QVERIFY2(resolved, qPrintable(errorString));

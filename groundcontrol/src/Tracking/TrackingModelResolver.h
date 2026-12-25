@@ -26,8 +26,9 @@ public:
     static QStringList searchDirectories();
 
     /// Loads the first model, by file name, of the first directory that contains one.
-    /// Returns false and describes the problem in errorString if there is none or its label list is unusable. A broken
-    /// model is reported instead of being skipped in favor of a directory with lower priority.
+    /// Returns false and describes the problem in errorString if there is none or its label list is unusable. In the
+    /// second case model.modelPath is set: a broken model is reported instead of being skipped in favor of a directory
+    /// with lower priority.
     static bool resolve(const QStringList& directories, TrackingModel& model, QString& errorString);
 
 private:

@@ -437,22 +437,31 @@ void DetectionServiceTest::_testVideoStopsDuringInference()
 void DetectionServiceTest::_testStartFailure_data()
 {
     QTest::addColumn<QString>("problem");
-    QTest::addColumn<QString>("expectedError");
+    QTest::addColumn<DetectionError>("expectedError");
+    QTest::addColumn<QString>("expectedText");
 
-    QTest::newRow("no-model") << QStringLiteral("no-model") << QStringLiteral("No object detection model");
-    QTest::newRow("broken-model") << QStringLiteral("broken-model") << QStringLiteral("Simulated engine failure");
-    QTest::newRow("no-engine") << QStringLiteral("no-engine") << QStringLiteral("does not support object detection");
+    QTest::newRow("no-model") << QStringLiteral("no-model") << DetectionError::ModelNotFound
+                              << QStringLiteral("No object detection model");
+    QTest::newRow("no-labels") << QStringLiteral("no-labels") << DetectionError::InvalidModel
+                               << QStringLiteral("Cannot read label file");
+    QTest::newRow("broken-model") << QStringLiteral("broken-model") << DetectionError::InvalidModel
+                                  << QStringLiteral("Simulated engine failure");
+    QTest::newRow("no-engine") << QStringLiteral("no-engine") << DetectionError::NoEngine
+                               << QStringLiteral("does not support object detection");
 }
 
 void DetectionServiceTest::_testStartFailure()
 {
     QFETCH(QString, problem);
-    QFETCH(QString, expectedError);
+    QFETCH(DetectionError, expectedError);
+    QFETCH(QString, expectedText);
 
     Fixture fixture;
     const QTemporaryDir emptyDirectory;
     if (problem == QStringLiteral("no-model")) {
         fixture.config.modelDirectories = {emptyDirectory.path()};
+    } else if (problem == QStringLiteral("no-labels")) {
+        QVERIFY(QFile::remove(fixture.modelDirectory.filePath(QStringLiteral("fake.labels.txt"))));
     } else if (problem == QStringLiteral("broken-model")) {
         fixture.engine.failLoad = true;
     }
@@ -463,11 +472,13 @@ void DetectionServiceTest::_testStartFailure()
     service.start(fixture.config);
     QTRY_COMPARE_WITH_TIMEOUT(service.state(), State::Error, TestTimeout::mediumMs());
     verifyExpectedLogMessage();
-    QVERIFY2(service.errorString().contains(expectedError), qPrintable(service.errorString()));
+    QCOMPARE(service.error(), expectedError);
+    QVERIFY2(service.errorString().contains(expectedText), qPrintable(service.errorString()));
     QCOMPARE(fixture.engine.liveCount.load(), 0);
 
     service.stop();
     QCOMPARE(service.state(), State::Stopped);
+    QCOMPARE(service.error(), DetectionError::None);
     QVERIFY(service.errorString().isEmpty());
 }
 
@@ -487,6 +498,7 @@ void DetectionServiceTest::_testInferenceFailure()
     }
     verifyExpectedLogMessage();
     QCOMPARE(fixture.service->state(), State::Error);
+    QCOMPARE(fixture.service->error(), DetectionError::InferenceFailed);
     QCOMPARE(fixture.service->errorString(), QStringLiteral("Simulated engine failure"));
     QCOMPARE(fixture.engine.inferenceCount(), 2);
     QCOMPARE(fixture.engine.loadCount.load(), 1);
@@ -530,6 +542,7 @@ void DetectionServiceTest::_testUnreadableFrame()
     fixture.service->submitFrame(QVideoFrame(std::make_unique<TestVideoBuffer>(format)));
     QTRY_COMPARE_WITH_TIMEOUT(fixture.service->state(), State::Error, TestTimeout::mediumMs());
     verifyExpectedLogMessage();
+    QCOMPARE(fixture.service->error(), DetectionError::FrameNotReadable);
     QVERIFY2(fixture.service->errorString().contains(QStringLiteral("not readable from CPU memory")),
              qPrintable(fixture.service->errorString()));
     QCOMPARE(fixture.engine.inferenceCount(), 0);

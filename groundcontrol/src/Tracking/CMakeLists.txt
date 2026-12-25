@@ -5,6 +5,10 @@
 
 target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
+        DetectionController.cc
+        DetectionController.h
+        DetectionListModel.cc
+        DetectionListModel.h
         DetectionService.cc
         DetectionService.h
         DetectionTimingStats.cc
@@ -35,6 +39,21 @@ target_compile_definitions(${CMAKE_PROJECT_NAME}
     PRIVATE
         QGC_TRACKING_SOURCE_MODEL_DIR="${CMAKE_SOURCE_DIR}/models/tracking"
 )
+
+# Loaded by URL from the Fly View, and only if DetectionController.supported is true
+qt_add_library(TrackingModule STATIC)
+
+qt_add_qml_module(TrackingModule
+    URI QGroundControl.Tracking
+    VERSION 1.0
+    RESOURCE_PREFIX /qml
+    QML_FILES
+        DetectionOverlay.qml
+        DetectionToggleButton.qml
+    NO_PLUGIN
+)
+
+target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE TrackingModule)
 
 # The ONNX Runtime library and OnnxRuntimeHelper are shared with the voice module, which links them whenever
 # QGC_ENABLE_ONNXRUNTIME is ON (ADR-0016).

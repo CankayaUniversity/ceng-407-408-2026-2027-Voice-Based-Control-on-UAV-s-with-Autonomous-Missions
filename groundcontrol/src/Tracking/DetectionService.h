@@ -38,6 +38,9 @@ public:
 
     State state() const { return _state; }
 
+    /// Kind of problem in the Error state, otherwise None.
+    DetectionError error() const { return _error; }
+
     /// Description of the problem in the Error state, otherwise empty.
     QString errorString() const { return _errorString; }
 
@@ -66,7 +69,7 @@ signals:
 private slots:
     void _onStarted(quint64 generation, const QStringList& labels);
     void _onDetected(quint64 generation, const QList<Detection>& detections);
-    void _onFailed(quint64 generation, const QString& errorString);
+    void _onFailed(quint64 generation, DetectionError error, const QString& errorString);
     void _onVideoTimeout();
 
 private:
@@ -80,6 +83,7 @@ private:
     State _state = State::Stopped;
     quint64 _generation = 0;       ///< Results of any other generation are obsolete
     quint64 _firstGeneration = 0;  ///< Generation in which the current session was started
+    DetectionError _error = DetectionError::None;
     QString _errorString;
     QStringList _labels;
     QList<Detection> _detections;

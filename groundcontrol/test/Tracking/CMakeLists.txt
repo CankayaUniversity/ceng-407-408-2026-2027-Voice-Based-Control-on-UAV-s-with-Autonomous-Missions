@@ -4,6 +4,10 @@
 
 target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
+        DetectionControllerTest.cc
+        DetectionControllerTest.h
+        DetectionListModelTest.cc
+        DetectionListModelTest.h
         DetectionServiceTest.cc
         DetectionServiceTest.h
         FramePreprocessorTest.cc
@@ -24,6 +28,8 @@ target_sources(${CMAKE_PROJECT_NAME}
 
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
+add_qgc_test(DetectionControllerTest LABELS Unit Utilities)
+add_qgc_test(DetectionListModelTest LABELS Unit Utilities)
 add_qgc_test(DetectionServiceTest LABELS Unit Utilities)
 add_qgc_test(FramePreprocessorTest LABELS Unit Utilities)
 add_qgc_test(LatestFrameMailboxTest LABELS Unit Utilities)
@@ -35,9 +41,12 @@ add_qgc_test(YoloPostprocessorTest LABELS Unit Utilities)
 if(QGC_ENABLE_TRACKING_ONNX)
     target_sources(${CMAKE_PROJECT_NAME}
         PRIVATE
+            DetectionUITest.cc
+            DetectionUITest.h
             OnnxYoloDetectorTest.cc
             OnnxYoloDetectorTest.h
     )
 
+    add_qgc_test(DetectionUITest LABELS Integration NoSanitizer TIMEOUT 180)
     add_qgc_test(OnnxYoloDetectorTest LABELS Unit Utilities)
 endif()

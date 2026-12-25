@@ -23,6 +23,18 @@ class QTimer;
 /// recognition. This is the only place to change it.
 inline constexpr int kDefaultMaxDetectionsPerSecond = 10;
 
+/// \brief Reason why detection stopped by itself.
+enum class DetectionError
+{
+    None,
+    NoEngine,          ///< Built without an inference engine
+    ModelNotFound,     ///< No model file in any searched directory
+    InvalidModel,      ///< The model or its label file cannot be used
+    FrameNotReadable,  ///< Video frames stay in GPU memory
+    InvalidFrame,      ///< Video frames have an unsupported format or layout
+    InferenceFailed,
+};
+
 /// \brief Parameters of one detection session.
 struct DetectionConfig
 {
@@ -66,11 +78,11 @@ signals:
     void detected(quint64 generation, const QList<Detection>& detections);
 
     /// The worker has stopped itself and stays stopped until the next start().
-    void failed(quint64 generation, const QString& errorString);
+    void failed(quint64 generation, DetectionError error, const QString& errorString);
 
 private:
     void _processLatestFrame();
-    void _fail(quint64 generation, const QString& errorString);
+    void _fail(quint64 generation, DetectionError error, const QString& errorString);
     void _logTimingSummary();
 
     // Shared with other threads

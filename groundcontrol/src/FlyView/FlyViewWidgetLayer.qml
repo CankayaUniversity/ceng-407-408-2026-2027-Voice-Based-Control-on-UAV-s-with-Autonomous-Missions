@@ -219,6 +219,17 @@ Item {
         visible:            !ScreenTools.isTinyScreen && QGroundControl.corePlugin.options.flyView.showMapScale && QGCViewer3DManager.displayMode === QGCViewer3DManager.View3D && !!_root.viewer3DCameraController
     }
 
+    //-- Object detection button, below the scale of the map or the 3D view
+    Loader {
+        anchors.left:       toolStrip.right
+        anchors.leftMargin: _toolsMargin
+        anchors.top:        parent.top
+        anchors.topMargin:  mapScale.visible || QGCViewer3DManager.displayMode === QGCViewer3DManager.View3D ? mapScale.height + _toolsMargin : 0
+        z:                  QGroundControl.zOrderWidgets
+        active:             DetectionController.supported
+        source:             "qrc:/qml/QGroundControl/Tracking/DetectionToggleButton.qml"
+    }
+
     Loader {
         id: preFlightChecklistLoader
         sourceComponent: preFlightChecklistPopup

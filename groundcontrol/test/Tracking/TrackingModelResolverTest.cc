@@ -75,7 +75,8 @@ void TrackingModelResolverTest::_testBrokenModelIsNotSkipped()
     const QStringList directories = {root.filePath(QStringLiteral("high")), root.filePath(QStringLiteral("low"))};
     QVERIFY(!TrackingModelResolver::resolve(directories, model, errorString));
     QVERIFY(errorString.contains(QStringLiteral("broken.labels.txt")));
-    QVERIFY(model.modelPath.isEmpty());
+    QVERIFY(model.modelPath.endsWith(QStringLiteral("broken.onnx")));
+    QVERIFY(model.labels.isEmpty());
 }
 
 void TrackingModelResolverTest::_testLabelFile_data()

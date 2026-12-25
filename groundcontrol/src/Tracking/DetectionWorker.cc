@@ -49,15 +49,16 @@ void DetectionWorker::start(const DetectionConfig& config, quint64 generation)
 
     _detector = _detectorFactory ? _detectorFactory() : nullptr;
     if (!_detector) {
-        _fail(generation, QStringLiteral("This build does not support object detection"));
+        _fail(generation, DetectionError::NoEngine, QStringLiteral("This build does not support object detection"));
         return;
     }
     if (!TrackingModelResolver::resolve(directories, model, errorString)) {
-        _fail(generation, errorString);
+        _fail(generation, model.modelPath.isEmpty() ? DetectionError::ModelNotFound : DetectionError::InvalidModel,
+              errorString);
         return;
     }
     if (!_detector->load({model.modelPath, static_cast<int>(model.labels.size()), config.threadCount})) {
-        _fail(generation, _detector->errorString());
+        _fail(generation, DetectionError::InvalidModel, _detector->errorString());
         return;
     }
 
@@ -106,7 +107,9 @@ void DetectionWorker::_processLatestFrame()
     stageTimer.start();
     _lastDetectionStart.start();
     if (!_preprocessor->process(frame)) {
-        _fail(generation, _preprocessor->errorString());
+        const bool readable = _preprocessor->error() != FramePreprocessor::Error::NotCpuReadable;
+        _fail(generation, readable ? DetectionError::InvalidFrame : DetectionError::FrameNotReadable,
+              _preprocessor->errorString());
         return;
     }
     frame = QVideoFrame();  // Give the buffer back to the video decoder before the slow part
@@ -115,7 +118,7 @@ void DetectionWorker::_processLatestFrame()
     stageTimer.start();
     YoloOutputView output;
     if (!_detector->infer(_preprocessor->tensor(), output)) {
-        _fail(generation, _detector->errorString());
+        _fail(generation, DetectionError::InferenceFailed, _detector->errorString());
         return;
     }
     const qint64 inferenceTime = stageTimer.nsecsElapsed();
@@ -123,7 +126,7 @@ void DetectionWorker::_processLatestFrame()
     stageTimer.start();
     QList<Detection> detections;
     if (!_postprocessor.process(output, _preprocessor->transform(), detections)) {
-        _fail(generation, QStringLiteral("Model returned an invalid result"));
+        _fail(generation, DetectionError::InferenceFailed, QStringLiteral("Model returned an invalid result"));
         return;
     }
     _timingStats.add(preprocessTime, inferenceTime, stageTimer.nsecsElapsed());
@@ -132,12 +135,12 @@ void DetectionWorker::_processLatestFrame()
     _logTimingSummary();
 }
 
-void DetectionWorker::_fail(quint64 generation, const QString& errorString)
+void DetectionWorker::_fail(quint64 generation, DetectionError error, const QString& errorString)
 {
     // The message may belong to the detector that stop() destroys.
     const QString message = errorString;
     stop();
-    emit failed(generation, message);
+    emit failed(generation, error, message);
 }
 
 void DetectionWorker::_logTimingSummary()

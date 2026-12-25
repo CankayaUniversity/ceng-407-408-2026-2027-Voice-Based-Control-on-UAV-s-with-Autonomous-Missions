@@ -61,11 +61,11 @@ bool TrackingModelResolver::resolve(const QStringList& directories, TrackingMode
         const QFileInfo& modelFile = candidates.first();
         const QString labelsPath =
             modelFile.dir().absoluteFilePath(modelFile.completeBaseName() + QStringLiteral(".labels.txt"));
+        model.modelPath = modelFile.absoluteFilePath();
         QStringList labels;
         if (!_readLabels(labelsPath, labels, errorString)) {
             return false;
         }
-        model.modelPath = modelFile.absoluteFilePath();
         model.labels = labels;
         return true;
     }

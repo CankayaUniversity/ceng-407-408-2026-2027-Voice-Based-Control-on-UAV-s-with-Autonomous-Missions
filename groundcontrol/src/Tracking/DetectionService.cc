@@ -57,6 +57,7 @@ void DetectionService::start(const DetectionConfig& config)
     }
     _generation = _worker->invalidate();
     _firstGeneration = _generation;
+    _error = DetectionError::None;
     _errorString.clear();
     _labels.clear();
     _videoTimer->setInterval(config.videoTimeoutMs);
@@ -73,6 +74,7 @@ void DetectionService::stop()
     }
     _generation = _worker->invalidate();
     _videoTimer->stop();
+    _error = DetectionError::None;
     _errorString.clear();
     (void) QMetaObject::invokeMethod(_worker, &DetectionWorker::stop, Qt::QueuedConnection);
     _clearDetections();
@@ -106,7 +108,7 @@ void DetectionService::_onDetected(quint64 generation, const QList<Detection>& d
     emit detectionsUpdated(_detections);
 }
 
-void DetectionService::_onFailed(quint64 generation, const QString& errorString)
+void DetectionService::_onFailed(quint64 generation, DetectionError error, const QString& errorString)
 {
     // A video timeout makes results obsolete, but not a failure of the same session: the worker has stopped.
     const bool active = _state == State::Loading || _state == State::Running;
@@ -116,6 +118,7 @@ void DetectionService::_onFailed(quint64 generation, const QString& errorString)
     qCWarning(DetectionServiceLog).noquote() << "Object detection stopped:" << errorString;
     _generation = _worker->invalidate();
     _videoTimer->stop();
+    _error = error;
     _errorString = errorString;
     _clearDetections();
     _setState(State::Error);
