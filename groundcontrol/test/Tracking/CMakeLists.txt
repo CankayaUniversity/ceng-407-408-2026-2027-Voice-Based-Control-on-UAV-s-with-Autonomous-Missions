@@ -14,6 +14,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         NonMaxSuppressionTest.h
         TestVideoFrame.cc
         TestVideoFrame.h
+        TrackingModelResolverTest.cc
+        TrackingModelResolverTest.h
         YoloPostprocessorTest.cc
         YoloPostprocessorTest.h
 )
@@ -24,4 +26,15 @@ add_qgc_test(FramePreprocessorTest LABELS Unit Utilities)
 add_qgc_test(LatestFrameMailboxTest LABELS Unit Utilities)
 add_qgc_test(LetterboxTransformTest LABELS Unit Utilities)
 add_qgc_test(NonMaxSuppressionTest LABELS Unit Utilities)
+add_qgc_test(TrackingModelResolverTest LABELS Unit Utilities)
 add_qgc_test(YoloPostprocessorTest LABELS Unit Utilities)
+
+if(QGC_ENABLE_TRACKING_ONNX)
+    target_sources(${CMAKE_PROJECT_NAME}
+        PRIVATE
+            OnnxYoloDetectorTest.cc
+            OnnxYoloDetectorTest.h
+    )
+
+    add_qgc_test(OnnxYoloDetectorTest LABELS Unit Utilities)
+endif()
