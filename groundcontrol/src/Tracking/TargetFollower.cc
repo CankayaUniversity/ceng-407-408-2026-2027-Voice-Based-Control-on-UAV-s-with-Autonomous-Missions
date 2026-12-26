@@ -94,6 +94,11 @@ bool TargetFollower::start(int objectId, int vehicleId)
     _holdFailed = false;
     _elapsedSeconds = 0;
     _distanceMeters = 0;
+    _forwardSpeed = 0.0;
+    _backwardUpdateTime = _startTime;
+    _lastBackwardTime = _startTime;
+    _backwardDistance = 0.0;
+    _backwardMeters = 0;
     _controlLaw.reset();
     qCDebug(TargetFollowerLog) << "Start following" << _targetName << "with vehicle" << status.id;
     _setState(State::Starting);
@@ -204,6 +209,9 @@ QString TargetFollower::statusText() const
             break;
         case EndReason::DistanceLimit:
             text = tr("Tracking ended: distance limit of %1").arg(horizontalDistance(kFollowMaxDistance));
+            break;
+        case EndReason::BackwardLimit:
+            text = tr("Tracking ended: backward limit of %1").arg(horizontalDistance(kFollowMaxBackwardDistance));
             break;
         case EndReason::VehicleChanged:
             text = tr("Tracking ended: another vehicle is active");
@@ -383,6 +391,7 @@ bool TargetFollower::_checkConditions(const FollowVehicleStatus& status)
         return false;
     }
 
+    _updateBackwardDistance();
     if (!status.active) {
         _end(EndReason::VehicleChanged);
     } else if (!status.flying) {
@@ -393,6 +402,8 @@ bool TargetFollower::_checkConditions(const FollowVehicleStatus& status)
         _end(EndReason::TimeLimit);
     } else if (status.position.distanceTo(_startPosition) >= kFollowMaxDistance) {
         _end(EndReason::DistanceLimit);
+    } else if (_backwardDistance >= kFollowMaxBackwardDistance) {
+        _end(EndReason::BackwardLimit);
     }
     return _state != State::Stopping;
 }
@@ -440,7 +451,7 @@ void TargetFollower::_updateFollowing(const FollowVehicleStatus& status)
     const FollowCommand command = _controlLaw.update(now);
     const double down = std::clamp(kFollowAltitudeGain * (status.altitude - _startAltitude), -kFollowMaxVerticalSpeed,
                                    kFollowMaxVerticalSpeed);
-    _vehicle->sendVelocity(command.forwardSpeed, down, command.yawRate);
+    _sendVelocity(command.forwardSpeed, down, command.yawRate);
 }
 
 void TargetFollower::_updateStopping(const FollowVehicleStatus& status)
@@ -475,9 +486,11 @@ void TargetFollower::_updateProgress(const FollowVehicleStatus& status)
 {
     const int seconds = static_cast<int>((_clock() - _startTime) / 1000);
     const int meters = qRound(status.position.distanceTo(_startPosition));
-    if (seconds != _elapsedSeconds || meters != _distanceMeters) {
+    const int backwardMeters = static_cast<int>(_backwardDistance);
+    if (seconds != _elapsedSeconds || meters != _distanceMeters || backwardMeters != _backwardMeters) {
         _elapsedSeconds = seconds;
         _distanceMeters = meters;
+        _backwardMeters = backwardMeters;
         emit progressChanged();
     }
 }
@@ -508,13 +521,43 @@ void TargetFollower::_finish(EndReason reason)
     _endReason = reason;
     _offboardRequested = false;
     _vehicle->release();
+    _setMovingBackward(false);
     _setState(State::Idle);
     _updateStartConditions();
 }
 
 void TargetFollower::_standStill()
 {
-    _vehicle->sendVelocity(0.0, 0.0, 0.0);
+    _sendVelocity(0.0, 0.0, 0.0);
+}
+
+void TargetFollower::_sendVelocity(double forward, double down, double yawRate)
+{
+    _updateBackwardDistance();
+    _forwardSpeed = forward;
+    _vehicle->sendVelocity(forward, down, yawRate);
+    _setMovingBackward(forward <= -kFollowBackwardNotice);
+}
+
+void TargetFollower::_updateBackwardDistance()
+{
+    // Calculated from the commands, because the reported position is not exact enough for short distances.
+    const qint64 now = _clock();
+    if (_forwardSpeed < 0.0) {
+        _backwardDistance -= _forwardSpeed * static_cast<double>(now - _backwardUpdateTime) / 1000.0;
+        _lastBackwardTime = now;
+    } else if (now - _lastBackwardTime >= kFollowBackwardPauseMs) {
+        _backwardDistance = 0.0;
+    }
+    _backwardUpdateTime = now;
+}
+
+void TargetFollower::_setMovingBackward(bool movingBackward)
+{
+    if (_movingBackward != movingBackward) {
+        _movingBackward = movingBackward;
+        emit movingBackwardChanged();
+    }
 }
 
 void TargetFollower::_requestHoldAtOnce()

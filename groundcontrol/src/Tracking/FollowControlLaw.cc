@@ -55,18 +55,19 @@ bool FollowControlLaw::addMeasurement(const QRectF& box, qint64 timeMs)
 
     const double halfWidth = std::tan(qDegreesToRadians(_parameters.horizontalFovDeg) / 2.0);
     const double angle = std::atan((2.0 * box.center().x() - 1.0) * halfWidth);
+    const double apparentHeight = _withoutDistortion(box);
     const bool cutOff = box.top() <= _parameters.edgeMargin || box.bottom() >= 1.0 - _parameters.edgeMargin;
 
     if (hasRecentMeasurement(timeMs)) {
         const double seconds = static_cast<double>(timeMs - *_lastMeasurement) / 1000.0;
         _angle += smoothingWeight(seconds, _parameters.angleSmoothingSec) * (angle - _angle);
-        // The object is at least as high as the visible part, so only a higher box tells something new.
-        if (!cutOff || box.height() > _boxHeight) {
-            _boxHeight += smoothingWeight(seconds, _parameters.heightSmoothingSec) * (box.height() - _boxHeight);
-        }
+        _cutOff = cutOff;
+        _updateHeight(_height, box.height(), seconds, _parameters.heightSmoothingSec);
+        _updateHeight(_apparentHeight, apparentHeight, seconds, _parameters.backwardSmoothingSec);
     } else {
         _angle = angle;
-        _boxHeight = box.height();
+        _height.current = box.height();
+        _apparentHeight.current = apparentHeight;
     }
     _cutOff = cutOff;
     _lastMeasurement = timeMs;
@@ -78,7 +79,8 @@ bool FollowControlLaw::captureDistance(qint64 timeMs)
     if (!hasRecentMeasurement(timeMs) || _cutOff) {
         return false;
     }
-    _wantedBoxHeight = _boxHeight;
+    _height.wanted = _height.current;
+    _apparentHeight.wanted = _apparentHeight.current;
     return true;
 }
 
@@ -95,14 +97,37 @@ FollowCommand FollowControlLaw::update(qint64 timeMs)
     _lastUpdate = timeMs;
 
     FollowCommand target;
-    if (_wantedBoxHeight > 0.0 && hasRecentMeasurement(timeMs)) {
+    if (_height.wanted > 0.0 && hasRecentMeasurement(timeMs)) {
         target = {_targetForwardSpeed(), _targetYawRate()};
     }
-    _command.forwardSpeed = changeSpeed(_command.forwardSpeed, target.forwardSpeed,
-                                        _parameters.maxAcceleration * seconds, _parameters.maxDeceleration * seconds);
+    const double maxAcceleration =
+        target.forwardSpeed < 0.0 ? _parameters.maxBackwardAcceleration : _parameters.maxAcceleration;
+    _command.forwardSpeed = changeSpeed(_command.forwardSpeed, target.forwardSpeed, maxAcceleration * seconds,
+                                        _parameters.maxDeceleration * seconds);
     _command.yawRate =
         moveTowards(_command.yawRate, target.yawRate, qDegreesToRadians(_parameters.maxYawAccelDeg) * seconds);
     return _command;
+}
+
+void FollowControlLaw::_updateHeight(BoxHeight& height, double measured, double seconds, double timeConstant) const
+{
+    // The object is at least as high as the visible part, so only a higher box tells something new.
+    if (!_cutOff || measured > height.current) {
+        const double limited = std::min(measured, _parameters.maxBoxGrowth * height.current);
+        height.current += smoothingWeight(seconds, timeConstant) * (limited - height.current);
+    } else if (height.wanted > 0.0 && height.current > height.wanted) {
+        height.current *= 1.0 + _parameters.cutOffGrowth * seconds;
+    }
+}
+
+double FollowControlLaw::_withoutDistortion(const QRectF& box) const
+{
+    // A flat picture stretches everything that is not in its center. When the vehicle speeds up to fly backward, it
+    // raises its nose, and the object moves down in the picture. It would look nearer than it is, and the vehicle would
+    // get faster and faster.
+    const double halfHeight = std::tan(qDegreesToRadians(_parameters.horizontalFovDeg) / 2.0) / _parameters.aspectRatio;
+    const double y = (2.0 * box.center().y() - 1.0) * halfHeight;
+    return box.height() / (1.0 + y * y);
 }
 
 double FollowControlLaw::_targetYawRate() const
@@ -114,8 +139,12 @@ double FollowControlLaw::_targetYawRate() const
 
 double FollowControlLaw::_targetForwardSpeed() const
 {
-    const double error = applyDeadband(_wantedBoxHeight / _boxHeight - 1.0, _parameters.distanceDeadband);
-    const double gain = _parameters.distanceGain * std::min(_parameters.fullGainBoxHeight / _wantedBoxHeight, 1.0);
+    const bool tooNear = _apparentHeight.current > (1.0 + _parameters.distanceDeadband) * _apparentHeight.wanted;
+    const double difference = tooNear ? 1.0 - _apparentHeight.current / _apparentHeight.wanted
+                                      : std::max(_height.wanted / _height.current - 1.0, 0.0);
+    const double error = applyDeadband(difference, _parameters.distanceDeadband);
+    const double gain = (tooNear ? _parameters.backwardGain : _parameters.distanceGain) *
+                        std::min(_parameters.fullGainBoxHeight / _height.wanted, 1.0);
     const double speed = std::clamp(gain * error, -_parameters.maxBackwardSpeed, _parameters.maxForwardSpeed);
     if (speed <= 0.0) {
         return speed;

@@ -48,15 +48,23 @@ public:
     FollowCommand update(qint64 timeMs);
 
 private:
+    struct BoxHeight
+    {
+        double current = 0.0;  ///< Smoothed
+        double wanted = 0.0;   ///< 0 until captureDistance()
+    };
+
+    void _updateHeight(BoxHeight& height, double measured, double seconds, double timeConstant) const;
+    double _withoutDistortion(const QRectF& box) const;
     double _targetYawRate() const;
     double _targetForwardSpeed() const;
 
     FollowParameters _parameters;
     std::optional<qint64> _lastMeasurement;
     std::optional<qint64> _lastUpdate;
-    double _angle = 0.0;            ///< Smoothed direction of the object in rad, positive on the right
-    double _boxHeight = 0.0;        ///< Smoothed
-    double _wantedBoxHeight = 0.0;  ///< 0 until captureDistance()
-    bool _cutOff = false;           ///< The object continues above or below the picture
+    double _angle = 0.0;        ///< Smoothed direction of the object in rad, positive on the right
+    BoxHeight _height;          ///< As in the picture, for flying forward
+    BoxHeight _apparentHeight;  ///< Without the distortion of the picture, for flying backward
+    bool _cutOff = false;       ///< The object continues above or below the picture
     FollowCommand _command;
 };

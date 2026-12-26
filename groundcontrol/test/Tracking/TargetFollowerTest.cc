@@ -1,7 +1,9 @@
 #include "TargetFollowerTest.h"
 
+#include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <limits>
 
@@ -21,6 +23,7 @@ constexpr int kOtherId = 4;
 const QStringList kLabels = {QStringLiteral("person"), QStringLiteral("airplane")};
 const QRectF kStartBox(0.45, 0.4, 0.1, 0.2);
 const QRectF kFarBoxOnTheRight(0.7, 0.45, 0.05, 0.1);
+const QRectF kNearBox(0.4, 0.25, 0.2, 0.5);
 
 /// Behaves like PX4: executes mode requests at once, but reports its mode only once per second.
 class SimulatedVehicle : public FollowVehicleInterface
@@ -784,6 +787,104 @@ void TargetFollowerTest::_testDistanceLimit()
     const qsizetype before = flight.vehicle.commands.size();
     flight.vehicle.reported.position = start.atDistanceAndAzimuth(kFollowMaxDistance + 1.0, 30.0);
     verifyEndedWithHold(flight, EndReason::DistanceLimit, before);
+}
+
+void TargetFollowerTest::_testMovingBackward()
+{
+    Flight flight;
+    QVERIFY(flight.startMoving());
+    QVERIFY(!flight.follower->movingBackward());
+    QSignalSpy spy(flight.follower.get(), &TargetFollower::movingBackwardChanged);
+    flight.box = kNearBox;
+    flight.run(4000);
+    QCOMPARE_LT(flight.lastCommand().forward, -kFollowBackwardNotice);
+    QVERIFY(flight.follower->movingBackward());
+    QCOMPARE_GT(flight.follower->backwardMeters(), 1);
+    QCOMPARE(spy.size(), 1);
+
+    flight.box = kStartBox;
+    flight.run(4000);
+    QCOMPARE(flight.lastCommand().forward, 0.0);
+    QVERIFY(!flight.follower->movingBackward());
+    QCOMPARE(flight.follower->backwardMeters(), 0);
+
+    // The warning also goes away when following ends while the vehicle flies backward.
+    const std::array<Change, 4> ends = {
+        [](Flight& f) { f.follower->stop(); },
+        [](Flight& f) { emit f.vehicle.voiceCommandStarting(); },
+        [](Flight& f) { f.vehicle.mode = Mode::Position; },
+        [](Flight& f) { f.vehicle.reported.connected = false; },
+    };
+    for (const Change& end : ends) {
+        Flight other;
+        QVERIFY(other.start());
+        QVERIFY(other.runUntil(State::Following));
+        other.box = kNearBox;
+        other.run(2000);
+        QVERIFY(other.follower->movingBackward());
+        end(other);
+        QVERIFY(other.runUntil(State::Idle));
+        QVERIFY(!other.follower->movingBackward());
+    }
+}
+
+void TargetFollowerTest::_testBackwardLimit()
+{
+    Flight flight;
+    QVERIFY(flight.start());
+    QVERIFY(flight.runUntil(State::Following));
+    flight.box = kNearBox;
+    QVERIFY(flight.runUntil(State::Stopping));
+
+    // Each command is valid until the next one.
+    double distance = 0.0;
+    for (qsizetype i = 1; i < flight.vehicle.commands.size(); ++i) {
+        const Command& command = flight.vehicle.commands[i - 1];
+        distance -= command.forward * static_cast<double>(flight.vehicle.commands[i].time - command.time) / 1000.0;
+    }
+    QCOMPARE_GE(distance, kFollowMaxBackwardDistance);
+    QCOMPARE_LT(distance, kFollowMaxBackwardDistance + 0.5);
+    QVERIFY(!flight.follower->movingBackward());
+    const qsizetype before = flight.vehicle.commands.size() - 1;
+    verifyEndedWithHold(flight, EndReason::BackwardLimit, before);
+}
+
+void TargetFollowerTest::_testBackwardLimitAfterPause_data()
+{
+    // The object stops for this long after the vehicle has flown backward for more than half of the limit.
+    QTest::addColumn<int>("pauseMs");
+    QTest::addColumn<bool>("startsAgain");
+    QTest::newRow("short") << 1500 << false;
+    QTest::newRow("long") << 5000 << true;
+}
+
+void TargetFollowerTest::_testBackwardLimitAfterPause()
+{
+    QFETCH(int, pauseMs);
+    QFETCH(bool, startsAgain);
+
+    Flight flight;
+    QVERIFY(flight.start());
+    QVERIFY(flight.runUntil(State::Following));
+    const auto flyBackward = [&flight]() {
+        flight.box = kNearBox;
+        for (int i = 0; i < 100 && flight.follower->active() && flight.follower->backwardMeters() < 12; ++i) {
+            flight.run(100);
+        }
+    };
+    flyBackward();
+    QCOMPARE(flight.follower->backwardMeters(), 12);
+    flight.box = kStartBox;
+    flight.run(pauseMs);
+    QCOMPARE(flight.follower->state(), State::Following);
+    QCOMPARE(flight.follower->backwardMeters() == 0, startsAgain);
+
+    flight.box = kNearBox;
+    flight.run(5000);
+    QCOMPARE(flight.follower->active(), startsAgain);
+    if (!startsAgain) {
+        QCOMPARE(flight.follower->endReason(), EndReason::BackwardLimit);
+    }
 }
 
 void TargetFollowerTest::_testVehicleChanged()

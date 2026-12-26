@@ -38,6 +38,10 @@ class TargetFollower : public QObject
     Q_PROPERTY(int elapsedSeconds READ elapsedSeconds NOTIFY progressChanged)
     /// Whole meters from the position at the start.
     Q_PROPERTY(int distanceMeters READ distanceMeters NOTIFY progressChanged)
+    /// The vehicle flies where its camera does not look.
+    Q_PROPERTY(bool movingBackward READ movingBackward NOTIFY movingBackwardChanged)
+    /// Whole meters flown backward without a pause.
+    Q_PROPERTY(int backwardMeters READ backwardMeters NOTIFY progressChanged)
 
     Q_PROPERTY(bool canStart READ canStart NOTIFY startConditionsChanged)
     /// Tells why following cannot be started now. Empty if it can.
@@ -50,6 +54,8 @@ class TargetFollower : public QObject
     Q_PROPERTY(double maxSpeed READ maxSpeed CONSTANT)  ///< m/s
     Q_PROPERTY(int maxDurationSeconds READ maxDurationSeconds CONSTANT)
     Q_PROPERTY(double maxDistanceMeters READ maxDistanceMeters CONSTANT)
+    Q_PROPERTY(double maxBackwardSpeed READ maxBackwardSpeed CONSTANT)  ///< m/s
+    Q_PROPERTY(double maxBackwardMeters READ maxBackwardMeters CONSTANT)
 
 public:
     enum class State
@@ -75,6 +81,7 @@ public:
         LowBattery,
         TimeLimit,
         DistanceLimit,
+        BackwardLimit,
         VehicleChanged,
         Landed,
         ConnectionLost,
@@ -120,6 +127,10 @@ public:
 
     int distanceMeters() const { return _distanceMeters; }
 
+    bool movingBackward() const { return _movingBackward; }
+
+    int backwardMeters() const { return _backwardMeters; }
+
     bool canStart() const { return _startProblem.isEmpty(); }
 
     QString startProblem() const { return _startProblem; }
@@ -134,9 +145,14 @@ public:
 
     static double maxDistanceMeters() { return kFollowMaxDistance; }
 
+    static double maxBackwardSpeed() { return FollowParameters().maxBackwardSpeed; }
+
+    static double maxBackwardMeters() { return kFollowMaxBackwardDistance; }
+
 signals:
     void stateChanged();
     void progressChanged();
+    void movingBackwardChanged();
     void startConditionsChanged();
 
 private:
@@ -159,6 +175,11 @@ private:
     void _end(EndReason reason);
     void _finish(EndReason reason);
     void _standStill();
+
+    /// Sends the command and measures how far the vehicle flies backward.
+    void _sendVelocity(double forward, double down, double yawRate);
+    void _updateBackwardDistance();
+    void _setMovingBackward(bool movingBackward);
 
     /// Requests Hold without waiting for the current mode, unless the vehicle has already left Offboard mode.
     void _requestHoldAtOnce();
@@ -192,6 +213,13 @@ private:
     bool _holdFailed = false;
     int _elapsedSeconds = 0;
     int _distanceMeters = 0;
+
+    double _forwardSpeed = 0.0;  ///< Of the last command
+    qint64 _backwardUpdateTime = 0;
+    qint64 _lastBackwardTime = 0;
+    double _backwardDistance = 0.0;  ///< Meters without a pause
+    int _backwardMeters = 0;
+    bool _movingBackward = false;
 
     QString _startProblem;
     QString _startWarning;

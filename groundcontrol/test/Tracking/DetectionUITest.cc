@@ -652,6 +652,20 @@ void DetectionUITest::_testTracking()
                        QStringLiteral("following")));
     QVERIFY(verifyEnabled(QStringLiteral("trackButton"), false, QStringLiteral("following")));
 
+    // The operator is warned while the vehicle flies where the camera does not look.
+    const auto progressText = [this]() {
+        const QQuickItem* const label = findVisibleItem(_rootItem, QStringLiteral("followProgressText"), 0);
+        return label ? label->property("text").toString() : QString();
+    };
+    QVERIFY(progressText().endsWith(QStringLiteral("from the start")));
+    TrackedObject near = object(2);
+    near.rect = QRectF(0.2, 0.15, 0.2, 0.75);
+    _showVideo(near, {QStringLiteral("person")});
+    QTRY_VERIFY_WITH_TIMEOUT(progressText().startsWith(QStringLiteral("Moving backward, ")), TestTimeout::mediumMs());
+    QVERIFY(progressText().contains(QStringLiteral(" of 20")));
+    _showVideo(object(2), {QStringLiteral("person")});
+    QTRY_VERIFY_WITH_TIMEOUT(progressText().endsWith(QStringLiteral("from the start")), TestTimeout::mediumMs());
+
     // The card is in the middle and does not cover the panel, even in this small window.
     const QQuickItem* const card = findVisibleItem(_rootItem, QStringLiteral("followStatusCard"), 0);
     const QQuickItem* const panel = findVisibleItem(_rootItem, QStringLiteral("detectedPanel"), 0);
@@ -693,6 +707,7 @@ void DetectionUITest::_testTrackingDialogConditions()
     };
     QVERIFY(verifyProblem(QString()));
     QVERIFY(verifyVisibility(QStringLiteral("followDialogWarning"), true, QStringLiteral("COM_OBL_RC_ACT is 0")));
+    QVERIFY(verifyVisibility(QStringLiteral("followDialogBackwardNote"), true, QStringLiteral("dialog")));
 
     _showVideo(object(2, 0.9f, true), {QStringLiteral("person")});
     QVERIFY(verifyProblem(QStringLiteral("The object is lost")));

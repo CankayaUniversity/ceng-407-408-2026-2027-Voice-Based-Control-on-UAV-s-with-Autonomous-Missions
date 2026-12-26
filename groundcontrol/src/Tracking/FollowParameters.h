@@ -11,6 +11,7 @@
 /// Horizontal field of view of the camera in degrees. This is the front camera of the simulated vehicle
 /// (gz_x500_mono_cam). It must be changed for any other camera, otherwise the vehicle turns too fast or too slowly.
 inline constexpr double kCameraHorizontalFovDeg = 99.7;
+inline constexpr double kCameraAspectRatio = 4.0 / 3.0;  ///< Width by height of the picture of the same camera
 
 /// Classes that can be followed, named as in the label file of the model.
 inline constexpr std::array<std::string_view, 7> kFollowableClasses = {
@@ -32,6 +33,12 @@ inline constexpr double kFollowMaxBoxHeight = 0.60;  ///< Relative to the pictur
 // Following ends after this time or at this distance from the start.
 inline constexpr int kFollowMaxDurationMs = 120000;
 inline constexpr double kFollowMaxDistance = 100.0;  ///< Meters
+
+/// Following ends after flying backward for this many meters without a pause. The camera does not see what is behind
+/// the vehicle, so the operator must look again.
+inline constexpr double kFollowMaxBackwardDistance = 20.0;
+inline constexpr int kFollowBackwardPauseMs = 2000;   ///< A shorter stop does not count as a pause
+inline constexpr double kFollowBackwardNotice = 0.1;  ///< The operator is warned above this speed, m/s
 
 /// The vehicle waits this long for a lost object, standing still.
 inline constexpr int kFollowLostTimeoutMs = 3000;
@@ -59,6 +66,7 @@ inline constexpr double kFollowMaxVerticalSpeed = 0.5;  ///< m/s
 struct FollowParameters
 {
     double horizontalFovDeg = kCameraHorizontalFovDeg;
+    double aspectRatio = kCameraAspectRatio;
 
     // Turning towards the object
     double yawGain = 1.0;            ///< Turn rate per angle, 1/s
@@ -67,14 +75,25 @@ struct FollowParameters
     double maxYawAccelDeg = 60.0;    ///< deg/s^2
     double angleSmoothingSec = 0.1;  ///< Time constant of the low-pass filter
 
-    // Keeping the distance. The error is the distance relative to the one at the start: 0.5 is 50 % too far away.
-    double distanceGain = 4.0;        ///< Speed per error, m/s
-    double distanceDeadband = 0.08;   ///< Smaller errors are ignored
-    double maxForwardSpeed = 3.0;     ///< m/s
-    double maxBackwardSpeed = 1.0;    ///< m/s, low because the camera does not see what is behind the vehicle
-    double maxAcceleration = 1.0;     ///< m/s^2, for getting faster
-    double maxDeceleration = 3.0;     ///< m/s^2, for getting slower
-    double heightSmoothingSec = 0.3;  ///< Time constant of the low-pass filter
+    // Keeping the distance. The error is relative to the start: 0.5 means that the distance is 50 % too long, and -0.5
+    // that the box is 50 % too high. An approaching object is much more urgent than one that leaves, and the height of
+    // its box grows faster than its distance shrinks.
+    double distanceGain = 4.0;             ///< Speed per error, m/s
+    double backwardGain = 8.0;             ///< The same for flying backward
+    double distanceDeadband = 0.08;        ///< Smaller errors are ignored
+    double maxForwardSpeed = 3.0;          ///< m/s
+    double maxBackwardSpeed = 3.0;         ///< m/s
+    double maxAcceleration = 1.0;          ///< m/s^2, for getting faster
+    double maxBackwardAcceleration = 1.5;  ///< m/s^2, for getting faster while flying backward
+    double maxDeceleration = 3.0;          ///< m/s^2, for getting slower
+    double heightSmoothingSec = 0.3;       ///< Time constant of the low-pass filter
+    double backwardSmoothingSec = 0.2;     ///< The same for flying backward
+    /// No object comes so close from one picture to the next that its box grows by more than this factor. A larger box
+    /// is probably wrong and must not make the vehicle fly backward.
+    double maxBoxGrowth = 1.3;
+    /// The height of an object that is too near and cut off is unknown. It is assumed to grow by this factor per
+    /// second, so that the vehicle gets slowly faster until the whole object is visible again.
+    double cutOffGrowth = 0.03;
 
     /// The gain is reduced if the box was higher than this at the start (relative to the picture). The object is then
     /// so near that the same error means less distance, and the full gain would make the vehicle swing back and forth.

@@ -11,8 +11,9 @@ Item {
 
     readonly property var _follower: DetectionController.follower
     readonly property bool _isWaiting: _follower.state === TargetFollower.TargetLost
+    readonly property var _units: QGroundControl.unitsConversion
     readonly property color _accentColor: {
-        if (_isWaiting || _follower.endedByProblem) {
+        if (_isWaiting || _follower.endedByProblem || _follower.movingBackward) {
             return qgcPal.colorOrange
         }
         return _follower.active ? qgcPal.colorBlue : qgcPal.colorGrey
@@ -103,12 +104,20 @@ Item {
                     QGCLabel {
                         objectName: "followProgressText"
                         Layout.fillWidth: true
-                        text: qsTr("%1 of %2 s, %3 from the start")
-                              .arg(root._follower.elapsedSeconds).arg(root._follower.maxDurationSeconds)
-                              .arg(QGroundControl.unitsConversion.metersToAppSettingsHorizontalDistanceUnitsString(
-                                       root._follower.distanceMeters, 0))
+                        // The warning replaces the text, so that the button does not move under the mouse
+                        text: root._follower.movingBackward
+                              ? qsTr("Moving backward, %1 of %2")
+                                .arg(root._units.metersToAppSettingsHorizontalDistanceUnitsString(
+                                         root._follower.backwardMeters, 0))
+                                .arg(root._units.metersToAppSettingsHorizontalDistanceUnitsString(
+                                         root._follower.maxBackwardMeters, 0))
+                              : qsTr("%1 of %2 s, %3 from the start")
+                                .arg(root._follower.elapsedSeconds).arg(root._follower.maxDurationSeconds)
+                                .arg(root._units.metersToAppSettingsHorizontalDistanceUnitsString(
+                                         root._follower.distanceMeters, 0))
                         font.pointSize: ScreenTools.smallFontPointSize
-                        color: qgcPal.colorGrey
+                        font.bold: root._follower.movingBackward
+                        color: root._follower.movingBackward ? qgcPal.colorOrange : qgcPal.colorGrey
                     }
                 }
 

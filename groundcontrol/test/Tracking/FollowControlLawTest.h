@@ -20,6 +20,10 @@ private slots:
     void _testBoxAtEdge_data();
     void _testBoxAtEdge();
     void _testGrowingBoxAtEdge();
+    void _testLeaningVehicle();
+    void _testCutOffWhileTooNear();
+    void _testWrongBox_data();
+    void _testWrongBox();
     void _testWideAngle();
     void _testNearObject();
     void _testIrregularFrames();
@@ -31,6 +35,8 @@ private slots:
     void _testReset();
     void _testClosedLoop_data();
     void _testClosedLoop();
+    void _testClosedLoopApproachingPerson_data();
+    void _testClosedLoopApproachingPerson();
     void _testClosedLoopTurningPerson_data();
     void _testClosedLoopTurningPerson();
 };

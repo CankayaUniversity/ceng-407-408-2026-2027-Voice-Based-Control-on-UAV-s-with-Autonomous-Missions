@@ -12,7 +12,8 @@
 
 /// \brief Simplified flight behind a walking person, to test FollowControlLaw in a closed loop.
 ///
-/// The vehicle reacts to commands with a delay, and the control law sees the boxes later than they were recorded.
+/// The vehicle reacts to commands with a delay, and the control law sees the boxes later than they were recorded. The
+/// camera is fixed to the vehicle, so the object moves in the picture when the vehicle leans to get faster or slower.
 class FollowSimulation
 {
 public:
@@ -36,6 +37,7 @@ public:
         double distance = 0.0;  ///< Meters between the vehicle and the person
         double angleDeg = 0.0;  ///< Real direction of the person, positive on the right
         FollowCommand command;
+        double speed = 0.0;     ///< Real forward speed of the vehicle
         bool visible = false;
     };
 
@@ -53,10 +55,12 @@ private:
     FollowControlLaw _controlLaw;
     std::deque<std::pair<qint64, QRectF>> _delayedBoxes;
     FollowCommand _command;
+    std::deque<double> _delayedSpeeds;  ///< One commanded speed per step
     qint64 _timeMs = 0;
-    bool _captured = false;  ///< The distance to keep is set only once
+    bool _captured = false;             ///< The distance to keep is set only once
     Point _vehicle;
     double _heading = 0.0;
     double _speed = 0.0;
+    double _pitch = 0.0;  ///< rad, positive with the nose up
     double _yawRate = 0.0;
 };

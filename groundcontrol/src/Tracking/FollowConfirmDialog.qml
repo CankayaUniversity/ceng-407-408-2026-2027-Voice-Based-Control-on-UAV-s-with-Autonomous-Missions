@@ -143,6 +143,15 @@ QGCPopupDialog {
         }
 
         Notice {
+            text: qsTr("If the object comes closer, the vehicle flies backward with up to %1 %2 for up to %3. The camera does not see what is behind the vehicle.")
+                  .arg(root._units.metersSecondToAppSettingsSpeedUnits(root._follower.maxBackwardSpeed).toFixed(1))
+                  .arg(root._units.appSettingsSpeedUnitsString)
+                  .arg(root._units.metersToAppSettingsHorizontalDistanceUnitsString(
+                           root._follower.maxBackwardMeters, 0))
+            textObjectName: "followDialogBackwardNote"
+        }
+
+        Notice {
             visible: root._follower.startWarning !== ""
             text: root._follower.startWarning
             textObjectName: "followDialogWarning"

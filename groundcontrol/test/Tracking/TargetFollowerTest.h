@@ -40,6 +40,10 @@ private slots:
     void _testCriticalBattery();
     void _testTimeLimit();
     void _testDistanceLimit();
+    void _testMovingBackward();
+    void _testBackwardLimit();
+    void _testBackwardLimitAfterPause_data();
+    void _testBackwardLimitAfterPause();
     void _testVehicleChanged();
     void _testLanded();
     void _testOldTelemetry();
