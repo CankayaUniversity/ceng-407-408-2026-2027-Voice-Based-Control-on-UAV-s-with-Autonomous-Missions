@@ -269,7 +269,10 @@ elseif(MACOS)
         set(CREATE_DMG_PROGRAM "${create-dmg_SOURCE_DIR}/create-dmg")
     endif()
 
-    install(CODE "set(CREATE_DMG_PROGRAM \"${CREATE_DMG_PROGRAM}\")")
+    install(CODE "
+        set(CREATE_DMG_PROGRAM \"${CREATE_DMG_PROGRAM}\")
+        set(QGC_DEPLOY_MODELS_DIR \"${CMAKE_SOURCE_DIR}/deploy/models\")
+    ")
     install(SCRIPT "${CMAKE_SOURCE_DIR}/cmake/install/CreateMacDMG.cmake")
 endif()
 

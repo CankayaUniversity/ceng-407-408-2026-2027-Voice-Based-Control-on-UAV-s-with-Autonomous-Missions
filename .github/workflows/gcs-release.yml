@@ -1,0 +1,475 @@
+name: GCS Release
+
+on:
+  push:
+    tags:
+      - 'gcs/v*'
+  workflow_call:
+    inputs:
+      tag_name:
+        description: 'Release tag name created by caller workflow (e.g. gcs/v1.1.0)'
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag name (e.g. gcs/v1.1.0). Leave empty for dry-run build without publishing.'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag_name || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  QT_VERSION: '6.11.1'
+  QT_MODULES: 'qtgraphs qtlocation qtpositioning qtspeech qtmultimedia qtserialport qtimageformats qtshadertools qtconnectivity qtquick3d qtsensors qtscxml qtwebsockets qthttpserver'
+
+jobs:
+  verify-gcs:
+    name: Verify GCS Source
+    runs-on: ubuntu-24.04
+    outputs:
+      has_gcs: ${{ steps.check.outputs.has_gcs }}
+      tag_name: ${{ steps.check.outputs.tag_name }}
+
+    steps:
+      - name: Checkout tagged commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Check for GCS source tree
+        id: check
+        run: |
+          TAG_NAME="${{ inputs.tag_name || github.ref_name }}"
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -z "${{ inputs.tag_name }}" ]]; then
+            TAG_NAME=""
+          fi
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          if [[ -f "groundcontrol/CMakeLists.txt" ]]; then
+            echo "has_gcs=true" >> "$GITHUB_OUTPUT"
+            echo "Verified GCS source at groundcontrol/CMakeLists.txt for ${TAG_NAME:-dry-run}."
+          else
+            echo "has_gcs=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Ref '${TAG_NAME:-${GITHUB_REF_NAME}}' does not contain groundcontrol/CMakeLists.txt; skipping GCS release."
+          fi
+
+  build-linux:
+    name: Linux Release (AppImage)
+    needs: verify-gcs
+    if: needs.verify-gcs.outputs.has_gcs == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify-gcs.outputs.tag_name || github.ref }}
+          fetch-depth: 0
+
+      - name: Configure Git for submodule checkout
+        run: |
+          git config --global url."https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "git@github.com:"
+
+      - name: Update submodules
+        run: |
+          git submodule update --init --recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build ccache mold \
+            file patchelf desktop-file-utils \
+            libfuse2 fuse3 pkgconf \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libgstreamer-plugins-bad1.0-dev libgstreamer-plugins-good1.0-dev \
+            libgstreamer-gl1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-gl \
+            gstreamer1.0-libav gstreamer1.0-x gstreamer1.0-tools \
+            libusb-1.0-0-dev libpulse-dev libspeechd2 \
+            libatspi2.0-dev libfontconfig1-dev libfreetype-dev \
+            libgtk-3-dev libsm-dev libx11-dev libx11-xcb-dev \
+            libxcb-cursor-dev libxcb-glx0-dev libxcb-icccm4-dev \
+            libxcb-image0-dev libxcb-keysyms1-dev libxcb-present-dev \
+            libxcb-randr0-dev libxcb-render-util0-dev libxcb-render0-dev \
+            libxcb-shape0-dev libxcb-shm0-dev libxcb-sync-dev \
+            libxcb-util-dev libxcb-xfixes0-dev libxcb-xinerama0-dev \
+            libxcb-xkb-dev libxcb1-dev libxext-dev libxfixes-dev \
+            libxi-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libxrender-dev libunwind-dev libegl-dev libgl1-mesa-dri \
+            libglx-mesa0 xvfb xauth
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ runner.os }}-ccache-release
+          max-size: 3G
+          save: ${{ needs.verify-gcs.outputs.tag_name != '' }}
+
+      - name: Restore Qt Cache
+        id: cache-qt
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.qt
+          key: qt-linux-${{ env.QT_VERSION }}-gcc_64-v1
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        if: steps.cache-qt.outputs.cache-hit != 'true'
+        run: |
+          pip install aqtinstall
+          python3 groundcontrol/tools/setup/install_qt.py install \
+            --version "${{ env.QT_VERSION }}" \
+            --host linux \
+            --target desktop \
+            --arch linux_gcc_64 \
+            --outdir /home/runner/.qt \
+            --modules "${{ env.QT_MODULES }}"
+
+      - name: Set Qt Environment
+        run: |
+          QT_ROOT="/home/runner/.qt/${{ env.QT_VERSION }}/gcc_64"
+          echo "QT_ROOT_DIR=${QT_ROOT}" >> "$GITHUB_ENV"
+          echo "CMAKE_PREFIX_PATH=${QT_ROOT}" >> "$GITHUB_ENV"
+          echo "${QT_ROOT}/bin" >> "$GITHUB_PATH"
+
+      - name: Cache CPM dependencies
+        uses: actions/cache@v4
+        with:
+          path: groundcontrol/.cache/CPM
+          key: cpm-deps-${{ runner.os }}-${{ hashFiles('groundcontrol/cmake/modules/CPM.cmake', 'groundcontrol/CMakeLists.txt') }}
+          restore-keys: |
+            cpm-deps-${{ runner.os }}-
+
+      - name: Configure CMake (Release)
+        run: |
+          cmake -B build -S groundcontrol \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${{ env.QT_ROOT_DIR }}" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DQGC_BUILD_TESTING=OFF \
+            -DQGC_STABLE_BUILD=ON \
+            -DQGC_CREATE_APPIMAGE=ON \
+            -DQGC_USE_CACHE=ON
+
+      - name: Compile QGroundControl
+        run: |
+          cmake --build build --parallel "$(nproc)"
+
+      - name: Package AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          cmake --install build --config Release
+          ls -lh build/*.AppImage
+
+      - name: Stage Linux release assets
+        run: |
+          mkdir -p dist/linux
+          cp build/QGroundControl-*.AppImage dist/linux/
+          cp groundcontrol/deploy/models/install_stt_models.sh dist/linux/
+          cp groundcontrol/deploy/models/stt_models.json dist/linux/
+          chmod +x dist/linux/QGroundControl-*.AppImage dist/linux/install_stt_models.sh
+
+      - name: Upload Linux release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gcs-linux-x86_64
+          path: dist/linux/*
+          if-no-files-found: error
+
+  build-windows:
+    name: Windows Release (NSIS Installer)
+    needs: verify-gcs
+    if: needs.verify-gcs.outputs.has_gcs == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Enable Git long paths
+        run: git config --global core.longpaths true
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify-gcs.outputs.tag_name || github.ref }}
+          fetch-depth: 0
+
+      - name: Configure Git for submodule checkout
+        run: |
+          git config --global url."https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "git@github.com:"
+
+      - name: Update submodules
+        run: |
+          git submodule update --init --recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup MSVC environment
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
+
+      - name: Install Windows Dependencies (GStreamer + NSIS)
+        run: |
+          python groundcontrol/tools/setup/install_dependencies --platform windows --nsis
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ runner.os }}-ccache-release
+          max-size: 3G
+          save: ${{ needs.verify-gcs.outputs.tag_name != '' }}
+
+      - name: Restore Qt Cache
+        id: cache-qt
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/.qt
+          key: qt-windows-${{ env.QT_VERSION }}-msvc2022_64-v1
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        if: steps.cache-qt.outputs.cache-hit != 'true'
+        run: |
+          python groundcontrol/tools/setup/install_qt.py install \
+            --version "${{ env.QT_VERSION }}" \
+            --host windows \
+            --target desktop \
+            --arch win64_msvc2022_64 \
+            --outdir "${RUNNER_TEMP}/.qt" \
+            --modules "${{ env.QT_MODULES }}" \
+            --aqt-source "git+https://github.com/miurahr/aqtinstall.git@8d961e61720b3c06583517fbc68d57ec0a4e9f95"
+
+      - name: Set Qt Environment
+        run: |
+          QT_ROOT="${RUNNER_TEMP}/.qt/${{ env.QT_VERSION }}/msvc2022_64"
+          echo "QT_ROOT_DIR=${QT_ROOT}" >> "$GITHUB_ENV"
+          echo "CMAKE_PREFIX_PATH=${QT_ROOT}" >> "$GITHUB_ENV"
+          echo "${QT_ROOT}/bin" >> "$GITHUB_PATH"
+
+      - name: Cache CPM dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/cpm
+          key: cpm-deps-${{ runner.os }}-${{ hashFiles('groundcontrol/cmake/modules/CPM.cmake', 'groundcontrol/CMakeLists.txt') }}
+          restore-keys: |
+            cpm-deps-${{ runner.os }}-
+
+      - name: Configure CMake (Release)
+        run: |
+          cmake -B "${RUNNER_TEMP}/build" -S groundcontrol \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${{ env.QT_ROOT_DIR }}" \
+            -DCPM_SOURCE_CACHE="${RUNNER_TEMP}/cpm" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DQGC_BUILD_TESTING=OFF \
+            -DQGC_STABLE_BUILD=ON \
+            -DQGC_USE_CACHE=ON
+
+      - name: Compile QGroundControl
+        run: |
+          cmake --build "${RUNNER_TEMP}/build" --parallel "$NUMBER_OF_PROCESSORS"
+
+      - name: Create NSIS Installer
+        run: |
+          cmake --install "${RUNNER_TEMP}/build" --config Release
+          ls -lh "${RUNNER_TEMP}/build/"*installer*.exe
+
+      - name: Verify NSIS Silent Install
+        shell: pwsh
+        run: |
+          $buildDir = "${{ runner.temp }}\build"
+          $installerExe = Get-ChildItem -Path $buildDir -Filter "*installer*.exe" | Select-Object -First 1
+          if (-not $installerExe) {
+            Write-Error "Installer .exe not found in $buildDir"
+            exit 1
+          }
+          $installDir = "${{ runner.temp }}\qgc-install-verify"
+          Start-Process -FilePath $installerExe.FullName -ArgumentList "/S", "/D=$installDir" -Wait -NoNewWindow
+          $binary = Join-Path $installDir "bin\QGroundControl.exe"
+          if (-not (Test-Path $binary)) {
+            Write-Error "QGroundControl.exe not found at $binary after silent install"
+            exit 1
+          }
+          Write-Host "Verified installed binary: $binary"
+
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gcs-windows-x64
+          path: ${{ runner.temp }}/build/*installer*.exe
+          if-no-files-found: error
+
+  build-macos:
+    name: macOS Release (DMG)
+    needs: verify-gcs
+    if: needs.verify-gcs.outputs.has_gcs == 'true'
+    runs-on: macos-15
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify-gcs.outputs.tag_name || github.ref }}
+          fetch-depth: 0
+
+      - name: Configure Git for submodule checkout
+        run: |
+          git config --global url."https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "git@github.com:"
+
+      - name: Update submodules
+        run: |
+          git submodule update --init --recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '16.x'
+
+      - name: Install macOS Dependencies
+        run: |
+          python3 groundcontrol/tools/setup/install_dependencies --platform macos
+
+      - name: Set up ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ runner.os }}-ccache-release
+          max-size: 3G
+          save: ${{ needs.verify-gcs.outputs.tag_name != '' }}
+
+      - name: Restore Qt Cache
+        id: cache-qt
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/.qt
+          key: qt-macos-${{ env.QT_VERSION }}-clang_64-v1
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        if: steps.cache-qt.outputs.cache-hit != 'true'
+        run: |
+          pip install aqtinstall
+          python3 groundcontrol/tools/setup/install_qt.py install \
+            --version "${{ env.QT_VERSION }}" \
+            --host mac \
+            --target desktop \
+            --arch clang_64 \
+            --outdir "${RUNNER_TEMP}/.qt" \
+            --modules "${{ env.QT_MODULES }}"
+
+      - name: Set Qt Environment
+        run: |
+          QT_ROOT="${RUNNER_TEMP}/.qt/${{ env.QT_VERSION }}/macos"
+          echo "QT_ROOT_DIR=${QT_ROOT}" >> "$GITHUB_ENV"
+          echo "CMAKE_PREFIX_PATH=${QT_ROOT}" >> "$GITHUB_ENV"
+          echo "${QT_ROOT}/bin" >> "$GITHUB_PATH"
+
+      - name: Cache CPM dependencies
+        uses: actions/cache@v4
+        with:
+          path: groundcontrol/.cache/CPM
+          key: cpm-deps-${{ runner.os }}-${{ hashFiles('groundcontrol/cmake/modules/CPM.cmake', 'groundcontrol/CMakeLists.txt') }}
+          restore-keys: |
+            cpm-deps-${{ runner.os }}-
+
+      - name: Configure CMake (Release)
+        run: |
+          cmake -B build -S groundcontrol \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${{ env.QT_ROOT_DIR }}" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DQGC_BUILD_TESTING=OFF \
+            -DQGC_STABLE_BUILD=ON \
+            -DQGC_USE_CACHE=ON \
+            -DQGC_MACOS_SIGN_WITH_IDENTITY=OFF
+
+      - name: Compile QGroundControl
+        run: |
+          cmake --build build --parallel "$(sysctl -n hw.ncpu)"
+
+      - name: Create macOS DMG
+        run: |
+          cmake --install build --config Release
+          ls -lh build/*.dmg
+
+      - name: Verify macOS DMG
+        run: |
+          hdiutil attach build/QGroundControl.dmg -nobrowse
+          test -x /Volumes/QGroundControl/QGroundControl.app/Contents/MacOS/QGroundControl
+          test -x /Volumes/QGroundControl/Install-STT-Models.command
+          hdiutil detach /Volumes/QGroundControl
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gcs-macos
+          path: build/QGroundControl.dmg
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [verify-gcs, build-linux, build-windows, build-macos]
+    if: needs.verify-gcs.outputs.has_gcs == 'true' && needs.verify-gcs.outputs.tag_name != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        working-directory: release-assets
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.verify-gcs.outputs.tag_name }}
+          name: "GCS ${{ needs.verify-gcs.outputs.tag_name }}"
+          generate_release_notes: true
+          body: |
+            ## Ground Control Station Release (${{ needs.verify-gcs.outputs.tag_name }})
+
+            ### Platform Installers
+            - **Windows (x64):** `QGroundControl-installer-AMD64.exe` — NSIS installer with built-in **Whisper STT Models** selection page (downloads selected models from HuggingFace; warns cleanly if offline).
+            - **macOS:** `QGroundControl.dmg` — Drag `QGroundControl.app` to Applications. Double-click `Install-STT-Models.command` inside the DMG to select and download Whisper STT models from HuggingFace.
+            - **Linux (x86_64):** `QGroundControl-x86_64.AppImage` — Mark executable (`chmod +x`) and run. Use `install_stt_models.sh` (with `stt_models.json`) to interactively select and download Whisper STT models.
+
+            ### Included Whisper STT Model Options (Optional Download)
+            - Multilingual (EN/TR): Small (`q5_1`, `fp16`), Medium (`q5_0`, `fp16`), Large v3 Turbo (`q5_0`, `fp16`), Large v3 (`q5_0`, `fp16`)
+            - Turkish Fine-Tuned: Large v3 Turkish (`q5_0`, `q8_0`)
+          files: release-assets/*
