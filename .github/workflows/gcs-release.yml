@@ -116,6 +116,7 @@ jobs:
         with:
           key: ${{ runner.os }}-ccache-release
           max-size: 3G
+          save: ${{ needs.verify-gcs.outputs.tag_name != '' }}
 
       - name: Restore Qt Cache
         id: cache-qt
@@ -237,6 +238,7 @@ jobs:
         with:
           key: ${{ runner.os }}-ccache-release
           max-size: 3G
+          save: ${{ needs.verify-gcs.outputs.tag_name != '' }}
 
       - name: Restore Qt Cache
         id: cache-qt
@@ -360,6 +362,7 @@ jobs:
         with:
           key: ${{ runner.os }}-ccache-release
           max-size: 3G
+          save: ${{ needs.verify-gcs.outputs.tag_name != '' }}
 
       - name: Restore Qt Cache
         id: cache-qt
