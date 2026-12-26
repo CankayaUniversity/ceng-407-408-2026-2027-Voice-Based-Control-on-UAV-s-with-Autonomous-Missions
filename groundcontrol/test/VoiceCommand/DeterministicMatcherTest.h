@@ -13,4 +13,6 @@ private slots:
     void _testTurkishCommands();
     void _testTurkishCasing();
     void _testUnknownAndPartialCommands();
+    void _testNumberWords_data();
+    void _testNumberWords();
 };

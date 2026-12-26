@@ -53,4 +53,9 @@ private slots:
     // Issue #184
     void _testNluSettingsHotSwapAndFallback();
     void _testNluConfidenceThresholdRejection();
+
+    void _testTrackingNeedsDetectionEngine();
+    void _testTrackingWarningsFollowEnabledSteps();
+    void _testVehicleCommandStarting_data();
+    void _testVehicleCommandStarting();
 };

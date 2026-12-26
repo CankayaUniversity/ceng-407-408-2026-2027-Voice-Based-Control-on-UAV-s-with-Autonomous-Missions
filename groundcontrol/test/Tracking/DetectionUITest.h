@@ -34,6 +34,13 @@ private slots:
     void _testTrackingDialogConditions();
     void _testStopWithOpenDialog();
     void _testClosingEndsTracking();
+    void _testVoiceTracking();
+    void _testVoiceTrackingEnds_data();
+    void _testVoiceTrackingEnds();
+    void _testVoiceTrackingFails_data();
+    void _testVoiceTrackingFails();
+    void _testVoiceDetection();
+    void _testVoiceSequence();
 
 private:
     /// Starts the user interface and switches detection on, without any video. Check for failures afterwards.
@@ -54,6 +61,13 @@ private:
 
     /// Shows an object again and again, like detection does.
     void _showVideo(const TrackedObject& object, const QStringList& labels);
+
+    /// Processes a sentence like the result of speech recognition, and waits for the dialog. Check for failures
+    /// afterwards.
+    void _say(const QString& sentence);
+
+    /// Clicks a button of the open dialog that is only known by its text.
+    void _clickDialogButton(const QString& text);
 
     DetectionController* _controller() const;
 

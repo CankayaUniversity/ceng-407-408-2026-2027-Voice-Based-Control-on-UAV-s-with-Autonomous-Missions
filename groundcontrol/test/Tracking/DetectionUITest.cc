@@ -11,12 +11,14 @@
 #include "Fact.h"
 #include "MockLink.h"
 #include "QGCPalette.h"
+#include "STT/SpeechToTextInterface.h"
 #include "SettingsManager.h"
 #include "TargetFollower.h"
 #include "TestOnnxModel.h"
 #include "TestVideoFrame.h"
 #include "Vehicle.h"
 #include "VideoSettings.h"
+#include "VoiceCommandManager.h"
 
 UT_REGISTER_TEST(DetectionUITest, TestLabel::Integration)
 
@@ -98,6 +100,7 @@ void DetectionUITest::init()
 
 void DetectionUITest::cleanup()
 {
+    VoiceCommandManager::instance()->resetSession();
     disconnectMockLink(_mockLink);
     _videoTimer.stop();
     QmlUITestBase::cleanup();
@@ -770,4 +773,252 @@ void DetectionUITest::_testClosingEndsTracking()
     // Tracking does not continue if the operator decides not to close the application.
     QVERIFY(rejectDialog());
     QTRY_COMPARE_WITH_TIMEOUT(_controller()->follower()->state(), TargetFollower::State::Idle, TestTimeout::mediumMs());
+}
+
+void DetectionUITest::_say(const QString& sentence)
+{
+    VoiceCommandManager* const manager = VoiceCommandManager::instance();
+    SttResult result;
+    result.success = true;
+    result.text = sentence;
+    result.confidence = 1.0f;
+    QVERIFY(
+        QMetaObject::invokeMethod(manager, "_onTranscriptionFinished", Qt::DirectConnection, Q_ARG(SttResult, result)));
+    QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Confirming,
+                              TestTimeout::mediumMs());
+    QVERIFY(waitForDialog(QStringLiteral("Confirm Voice Command")));
+}
+
+void DetectionUITest::_clickDialogButton(const QString& text)
+{
+    QQuickItem* button = nullptr;
+    const auto find = [&]() {
+        QList<QQuickItem*> pending = {_rootItem};
+        while (!pending.isEmpty()) {
+            QQuickItem* const item = pending.takeLast();
+            if (item->isVisible() && item->inherits("QQuickAbstractButton") && item->property("text") == text) {
+                button = item;
+                return true;
+            }
+            pending.append(item->childItems());
+        }
+        return false;
+    };
+    QTRY_VERIFY2_WITH_TIMEOUT(find(), qPrintable(text), TestTimeout::mediumMs());
+    QVERIFY(button->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+}
+
+void DetectionUITest::_testVoiceTracking()
+{
+    _prepareTracking();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    _controller()->selection()->clear();
+
+    // The usual dialog for voice commands shows the warnings, but only for this command.
+    _say(QStringLiteral("land"));
+    QVERIFY(verifyVisibility(QStringLiteral("followDialogBackwardNote"), false, QStringLiteral("land")));
+    _clickDialogButton(QStringLiteral("Reject (Cancel)"));
+    QTRY_VERIFY_WITH_TIMEOUT(!dialogVisible(QStringLiteral("Confirm Voice Command")), TestTimeout::mediumMs());
+    _say(QStringLiteral("Follow the person."));
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(verifyVisibility(QStringLiteral("followDialogBackwardNote"), true, QStringLiteral("follow")));
+    QVERIFY(verifyVisibility(QStringLiteral("followDialogWarning"), true, QStringLiteral("COM_OBL_RC_ACT is 0")));
+
+    // Nothing happens before the approval.
+    QCOMPARE(_controller()->selection()->objectId(), 0);
+    _clickDialogButton(QStringLiteral("Approve (Execute)"));
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    const VoiceCommandManager* const manager = VoiceCommandManager::instance();
+    QTRY_COMPARE_WITH_TIMEOUT(_controller()->follower()->state(), TargetFollower::State::Following,
+                              TestTimeout::longMs());
+    QVERIFY(!dialogVisible(QStringLiteral("Track person")));
+    QCOMPARE(_controller()->selection()->objectId(), 2);
+    QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Idle, TestTimeout::shortMs());
+    QCOMPARE(manager->executionStepsVariant().first().toMap().value(QStringLiteral("status")).toInt(),
+             static_cast<int>(VoiceCommandManager::ExecutionStepStatus::StepCompleted));
+    QCOMPARE(_controller()->follower()->state(), TargetFollower::State::Following);
+
+    // A second object cannot be tracked at the same time.
+    _say(QStringLiteral("follow the person"));
+    _clickDialogButton(QStringLiteral("Approve (Execute)"));
+    QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Idle,
+                              TestTimeout::mediumMs());
+    QCOMPARE(_controller()->follower()->state(), TargetFollower::State::Following);
+    QCOMPARE(manager->executionStepsVariant().first().toMap().value(QStringLiteral("failureReason")).toString(),
+             QStringLiteral("Tracking is already active. Say \"stop tracking\" first."));
+}
+
+void DetectionUITest::_testVoiceTrackingEnds_data()
+{
+    QTest::addColumn<QString>("sentence");
+    QTest::addColumn<TargetFollower::EndReason>("reason");
+    QTest::addColumn<QString>("mode");
+
+    using EndReason = TargetFollower::EndReason;
+    QTest::newRow("stop-tracking") << QStringLiteral("takibi durdur") << EndReason::StoppedByUser
+                                   << QStringLiteral("Hold");
+    QTest::newRow("stop-detection") << QStringLiteral("stop detection") << EndReason::DetectionStopped
+                                    << QStringLiteral("Hold");
+    QTest::newRow("stop") << QStringLiteral("stop") << EndReason::VoiceCommand << QStringLiteral("Hold");
+    QTest::newRow("land") << QStringLiteral("land") << EndReason::VoiceCommand << QStringLiteral("Land");
+    QTest::newRow("return") << QStringLiteral("return to launch") << EndReason::VoiceCommand
+                            << QStringLiteral("Return");
+    QTest::newRow("stop-tracking-and-land")
+        << QStringLiteral("stop tracking and land") << EndReason::VoiceCommand << QStringLiteral("Land");
+}
+
+void DetectionUITest::_testVoiceTrackingEnds()
+{
+    QFETCH(QString, sentence);
+    QFETCH(TargetFollower::EndReason, reason);
+    QFETCH(QString, mode);
+
+    _prepareTracking();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    // MockLink does not know the command that PX4 uses for Hold requests by voice.
+    ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg,
+                     QRegularExpression(QStringLiteral("Reposition .* command not supported")));
+    _startTracking();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    _say(sentence);
+    QVERIFY(_controller()->follower()->active());
+    _clickDialogButton(QStringLiteral("Approve (Execute)"));
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(!_controller()->follower()->active(), TestTimeout::mediumMs());
+    QCOMPARE(_controller()->follower()->endReason(), reason);
+    QTRY_COMPARE_WITH_TIMEOUT(_vehicle->flightMode(), mode, TestTimeout::mediumMs());
+    VoiceCommandManager::instance()->resetSession();
+}
+
+void DetectionUITest::_testVoiceTrackingFails_data()
+{
+    QTest::addColumn<QString>("sentence");
+    QTest::addColumn<int>("personCount");
+    QTest::addColumn<QString>("error");
+
+    QTest::newRow("several") << QStringLiteral("follow the person") << 2
+                             << QStringLiteral(
+                                    "There is more than one person (#2, #4). Say the number, for example "
+                                    "\"follow person 4\".");
+    QTest::newRow("none") << QStringLiteral("follow the car") << 1 << QStringLiteral("No car is visible");
+    QTest::newRow("wrong-number") << QStringLiteral("5 numaralı kişiyi takip et") << 1
+                                  << QStringLiteral("person #5 is not visible");
+}
+
+void DetectionUITest::_testVoiceTrackingFails()
+{
+    QFETCH(QString, sentence);
+    QFETCH(int, personCount);
+    QFETCH(QString, error);
+
+    _prepareTracking();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    _controller()->selection()->clear();
+    if (personCount == 2) {
+        _videoTimer.stop();
+        _showObjects({object(2), object(4)});
+    }
+    _say(sentence);
+    _clickDialogButton(QStringLiteral("Approve (Execute)"));
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    const VoiceCommandManager* const manager = VoiceCommandManager::instance();
+    QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Idle, 15000);
+    QCOMPARE(manager->executionStepsVariant().first().toMap().value(QStringLiteral("failureReason")).toString(), error);
+    QVERIFY(!_controller()->follower()->active());
+    QCOMPARE(_controller()->selection()->objectId(), 0);
+    QCOMPARE(_vehicle->flightMode(), _vehicle->pauseFlightMode());
+}
+
+void DetectionUITest::_testVoiceDetection()
+{
+    _prepareTracking();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    const VoiceCommandManager* const manager = VoiceCommandManager::instance();
+    const auto finish = [&]() {
+        _clickDialogButton(QStringLiteral("Approve (Execute)"));
+        QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Idle,
+                                  TestTimeout::longMs());
+    };
+    const auto failure = [&]() {
+        return manager->executionStepsVariant().first().toMap().value(QStringLiteral("failureReason")).toString();
+    };
+    _videoTimer.stop();
+    _say(QStringLiteral("stop detection"));
+    finish();
+    QCOMPARE(failure(), QString());
+    QCOMPARE(_controller()->state(), DetectionController::State::Off);
+
+    _say(QStringLiteral("follow the person"));
+    finish();
+    QVERIFY2(failure().endsWith(QStringLiteral("Object detection is off. Say \"start detection\" first.")),
+             qPrintable(failure()));
+
+    // Completed only after the model is loaded
+    _say(QStringLiteral("tespiti başlat"));
+    finish();
+    QCOMPARE(failure(), QString());
+    QCOMPARE(_controller()->state(), DetectionController::State::On);
+
+    // The reason is shown if the model cannot be loaded.
+    _controller()->stop();
+    QFile model(_modelDirectory.filePath(QStringLiteral("broken.onnx")));
+    QVERIFY(model.open(QIODevice::WriteOnly) && model.write("not a model") > 0);
+    model.close();
+    expectLogMessage("Tracking.DetectionService", QtWarningMsg,
+                     QRegularExpression(QStringLiteral("Object detection stopped: Cannot load model")));
+    _say(QStringLiteral("start detection"));
+    finish();
+    verifyExpectedLogMessage();
+    QVERIFY2(failure().startsWith(QStringLiteral("The detection model cannot be used.")), qPrintable(failure()));
+}
+
+void DetectionUITest::_testVoiceSequence()
+{
+    _prepareTracking();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    // Landing is part of the approved sequence, but tracking must start first and end before the vehicle lands.
+    _controller()->selection()->clear();
+    QStringList events;
+    TargetFollower* const follower = _controller()->follower();
+    const QObject context;
+    (void) connect(follower, &TargetFollower::stateChanged, &context, [&]() {
+        if (follower->state() == TargetFollower::State::Following || !follower->active()) {
+            events.append(follower->active() ? QStringLiteral("following") : QStringLiteral("ended"));
+        }
+    });
+    (void) connect(_vehicle, &Vehicle::flightModeChanged, &context, [&](const QString& mode) {
+        if (mode == QStringLiteral("Land")) {
+            events.append(mode);
+        }
+    });
+    _say(QStringLiteral("start detection and follow person two and land"));
+    _clickDialogButton(QStringLiteral("Approve (Execute)"));
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(events.size(), 3, TestTimeout::longMs());
+    QCOMPARE(events, QStringList({QStringLiteral("following"), QStringLiteral("ended"), QStringLiteral("Land")}));
+    QCOMPARE(follower->endReason(), TargetFollower::EndReason::VoiceCommand);
+    VoiceCommandManager::instance()->resetSession();
 }

@@ -191,7 +191,9 @@ void VoiceCommandQueueRunner::_evaluate()
     }
 
     if (_command->isFailed(_vehicle)) {
-        _fail(tr("%1 command is failed while executing").arg(commandDisplayName(_intents.at(_index))));
+        const QString reason = _command->failureReason();
+        _fail(reason.isEmpty() ? tr("%1 command is failed while executing").arg(commandDisplayName(_intents.at(_index)))
+                               : reason);
         return;
     }
 

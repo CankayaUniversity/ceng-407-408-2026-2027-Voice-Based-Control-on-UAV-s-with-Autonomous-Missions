@@ -14,6 +14,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         DetectionServiceTest.h
         FollowControlLawTest.cc
         FollowControlLawTest.h
+        FollowRequestTest.cc
+        FollowRequestTest.h
         FollowSimulation.cc
         FollowSimulation.h
         FollowVehicleTest.cc
@@ -49,6 +51,7 @@ add_qgc_test(DetectionControllerTest LABELS Unit Utilities)
 add_qgc_test(DetectionListModelTest LABELS Unit Utilities)
 add_qgc_test(DetectionServiceTest LABELS Unit Utilities)
 add_qgc_test(FollowControlLawTest LABELS Unit Utilities)
+add_qgc_test(FollowRequestTest LABELS Unit Utilities)
 add_qgc_test(FollowVehicleTest LABELS Integration Vehicle)
 add_qgc_test(FramePreprocessorTest LABELS Unit Utilities)
 add_qgc_test(LatestFrameMailboxTest LABELS Unit Utilities)

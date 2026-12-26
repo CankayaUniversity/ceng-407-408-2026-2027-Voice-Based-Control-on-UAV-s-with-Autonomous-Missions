@@ -152,4 +152,54 @@ void DeterministicMatcherTest::_testUnknownAndPartialCommands()
     }
 }
 
+void DeterministicMatcherTest::_testNumberWords_data()
+{
+    QTest::addColumn<QString>("words");
+    QTest::addColumn<QString>("digits");  // Empty if the command must be rejected
+
+    const auto row = [](const char* words, const char* digits) {
+        QTest::newRow(words) << QString::fromUtf8(words) << QString::fromUtf8(digits);
+    };
+    row("Take off to five meters.", "take off to 5 meters");
+    row("Takeoff to twelve metres", "take off to 12 meters");
+    row("TAKE OFF AT TEN METERS", "take off to 10 meters");
+    row("climb to twenty-five meters", "change altitude to 25 meters");
+    row("change altitude to one hundred and ten meters", "change altitude to 110 meters");
+    row("change heading to ninety degrees", "change heading to 90 degrees");
+    row("turn to two hundred and seventy degrees", "turn to 270 degrees");
+    row("turn to zero degrees", "turn to 0 degrees");
+    row("move forward ten meters", "move forward 10 meters");
+    row("move left three meters at two meters per second", "move left 3 meters at 2 meters per second");
+    row("Kalkış yap beş metre.", "kalkış yap 5 metre");
+    row("irtifayı on iki metreye çıkar", "irtifayı 12 metreye çıkar");
+    row("İRTİFAYI KIRK METREYE İNDİR", "irtifayı 40 metreye indir");
+    row("doksan dereceye dön", "90 dereceye dön");
+    row("iki yüz yetmiş dereceye dön", "270 dereceye dön");
+    row("ileri altı metre git", "ileri 6 metre git");
+
+    // The limits are the same, and nothing is guessed.
+    for (const char* const text :
+         {"take off to zero meters", "turn to three hundred and ninety degrees", "take off to five",
+          "take off to five six meters", "take off to two point five meters", "take off to one thousand meters",
+          "ileri beş buçuk metre git", "move forward some meters"}) {
+        row(text, "");
+    }
+}
+
+void DeterministicMatcherTest::_testNumberWords()
+{
+    QFETCH(QString, words);
+    QFETCH(QString, digits);
+
+    DeterministicMatcher matcher;
+    const IntentParseResult result = matcher.parse(words);
+    QCOMPARE(result.success, !digits.isEmpty());
+    if (!digits.isEmpty()) {
+        const IntentParseResult expected = matcher.parse(digits);
+        QVERIFY(expected.success);
+        QCOMPARE(result.intents, expected.intents);
+        QCOMPARE(result.rawTranscript, words);
+    }
+}
+
 UT_REGISTER_TEST(DeterministicMatcherTest, TestLabel::Unit, TestLabel::Utilities)

@@ -15,6 +15,7 @@ private slots:
     void _testCompletionTimeout();
     void _testCompletionTimeoutStartsAfterTransition();
     void _testAsynchronousFailure();
+    void _testFailureIncludesReason();
     void _testCompletedPostConditionStopsWatchdog();
     void _testCancelStopsSequence();
     void _testPreConditionFailureIncludesReason();

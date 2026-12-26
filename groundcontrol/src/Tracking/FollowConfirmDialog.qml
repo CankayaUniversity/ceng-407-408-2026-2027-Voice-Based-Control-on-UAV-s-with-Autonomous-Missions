@@ -51,34 +51,6 @@ QGCPopupDialog {
         }
     }
 
-    component Notice: RowLayout {
-        id: notice
-
-        property color iconColor: qgcPal.colorOrange
-        property alias text: noticeLabel.text
-        property alias textObjectName: noticeLabel.objectName
-
-        Layout.fillWidth: true
-        spacing: ScreenTools.defaultFontPixelWidth * 0.8
-
-        QGCColoredImage {
-            Layout.alignment: Qt.AlignTop
-            implicitWidth: ScreenTools.defaultFontPixelHeight
-            implicitHeight: implicitWidth
-            sourceSize.height: height
-            source: "qrc:/InstrumentValueIcons/exclamation-solid.svg"
-            color: notice.iconColor
-            fillMode: Image.PreserveAspectFit
-            mipmap: true
-        }
-
-        QGCLabel {
-            id: noticeLabel
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-        }
-    }
-
     QGCPalette { id: qgcPal; colorGroupEnabled: true }
 
     ColumnLayout {
@@ -138,23 +110,8 @@ QGCPopupDialog {
             }
         }
 
-        Notice {
-            text: qsTr("Obstacles are not detected. Keep the vehicle in sight and be ready to stop it.")
-        }
-
-        Notice {
-            text: qsTr("If the object comes closer, the vehicle flies backward with up to %1 %2 for up to %3. The camera does not see what is behind the vehicle.")
-                  .arg(root._units.metersSecondToAppSettingsSpeedUnits(root._follower.maxBackwardSpeed).toFixed(1))
-                  .arg(root._units.appSettingsSpeedUnitsString)
-                  .arg(root._units.metersToAppSettingsHorizontalDistanceUnitsString(
-                           root._follower.maxBackwardMeters, 0))
-            textObjectName: "followDialogBackwardNote"
-        }
-
-        Notice {
-            visible: root._follower.startWarning !== ""
-            text: root._follower.startWarning
-            textObjectName: "followDialogWarning"
+        FollowNotices {
+            Layout.fillWidth: true
         }
 
         // Always takes up room, so that the buttons do not move under the mouse

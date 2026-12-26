@@ -1,7 +1,11 @@
 #include "VoiceCommandManager.h"
 
+#include <algorithm>
+
 #include "AudioCapture.h"
 #include "AudioDeviceManager.h"
+#include "Commands/TrackingCommands.h"
+#include "DetectionController.h"
 #include "Execution/VoiceCommandExecutor.h"
 #include "MultiVehicleManager.h"
 #include "NLU/NluService.h"
@@ -9,9 +13,19 @@
 #include "QGCLoggingCategory.h"
 #include "STT/SttService.h"
 #include "Vehicle.h"
+#include "VoiceCommandQueueRunner.h"
 #include "VoiceCommandSettings.h"
 
 QGC_LOGGING_CATEGORY(VoiceCommandManagerLog, "VoiceCommand.VoiceCommandManager")
+
+namespace {
+
+bool isVehicleCommand(const MissionIntent& intent)
+{
+    return !isTrackingAction(intent.action);
+}
+
+}  // namespace
 
 Q_APPLICATION_STATIC(VoiceCommandManager, _voiceCommandManager);
 
@@ -79,6 +93,10 @@ VoiceCommandManager::VoiceCommandManager(AudioCapture* capture, AudioDeviceManag
         emit canClearExecutionStepsChanged();
         emit voiceCommandWarning(message);
     });
+
+    // Emitted by the runner before the step sends anything
+    (void) connect(_queueRunner, &VoiceCommandQueueRunner::stepStarted, this, &VoiceCommandManager::_onStepStarted,
+                   Qt::DirectConnection);
 
     if (_audioCapture) {
         (void) connect(_audioCapture, &AudioCapture::recordingFinished, this,
@@ -241,6 +259,32 @@ int VoiceCommandManager::activePendingIntentCount() const
     return _confirmationQueue->activeCount();
 }
 
+bool VoiceCommandManager::pendingStartsTracking() const
+{
+    const QList<MissionIntent> intents = _confirmationQueue->approvedIntents();
+    return std::any_of(intents.cbegin(), intents.cend(),
+                       [](const MissionIntent& intent) { return intent.action == VoiceCommandAction::StartTracking; });
+}
+
+std::optional<VoiceCommandAction> VoiceCommandManager::executingAction() const
+{
+    if (_sessionState != SessionState::Executing || _executingIndex >= _executingIntents.size()) {
+        return std::nullopt;
+    }
+    return _executingIntents[_executingIndex].action;
+}
+
+void VoiceCommandManager::_onStepStarted(int index)
+{
+    if (index < 0 || index >= _executingIntents.size()) {
+        return;
+    }
+    _executingIndex = index;
+    if (isVehicleCommand(_executingIntents[index])) {
+        emit vehicleCommandStarting();
+    }
+}
+
 void VoiceCommandManager::togglePendingIntent(int index)
 {
     if (_sessionState != SessionState::Confirming) {
@@ -266,7 +310,12 @@ void VoiceCommandManager::approvePendingCommand()
                                     << _confirmationQueue->intents().size() << "voice command step(s)";
 
     _confirmationQueue->clear();
+    _executingIntents = approved;
+    _executingIndex = 0;
     _setSessionState(SessionState::Executing);
+    if (std::any_of(approved.cbegin(), approved.cend(), isVehicleCommand)) {
+        emit vehicleCommandStarting();
+    }
     _executor->execute(approved);
     emit canClearExecutionStepsChanged();
 
@@ -678,6 +727,14 @@ void VoiceCommandManager::_onIntentParsingFinished(const IntentParseResult& pars
     if (!parsed.success || parsed.intents.isEmpty()) {
         qCWarning(VoiceCommandManagerLog) << "Voice intent mapping failed:" << parsed.errorMessage;
         emit voiceCommandWarning(tr("Voice Command is Failed"));
+        _setSessionState(SessionState::Idle);
+        return;
+    }
+
+    // Reject the whole sequence before anything of it is executed.
+    if (!DetectionController::supported() &&
+        !std::all_of(parsed.intents.cbegin(), parsed.intents.cend(), isVehicleCommand)) {
+        emit voiceCommandWarning(DetectionController::unsupportedText());
         _setSessionState(SessionState::Idle);
         return;
     }

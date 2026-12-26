@@ -25,6 +25,7 @@ private slots:
     void _testOperatorMode();
     void _testVoiceCommand_data();
     void _testVoiceCommand();
+    void _testVoiceCommandForDetection();
     void _testConnectionLost();
     void _testVehicleRemoved();
 

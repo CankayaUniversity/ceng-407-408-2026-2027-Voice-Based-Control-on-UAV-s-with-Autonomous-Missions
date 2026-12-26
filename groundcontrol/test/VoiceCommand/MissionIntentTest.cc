@@ -18,6 +18,9 @@ void MissionIntentTest::_testActionMetadataAndClassification()
         {VoiceCommandAction::ChangeHeading, QStringLiteral("ChangeHeading")},
         {VoiceCommandAction::Move, QStringLiteral("Move")},
         {VoiceCommandAction::EmergencyStop, QStringLiteral("EmergencyStop")},
+        {VoiceCommandAction::StartDetection, QStringLiteral("StartDetection")},
+        {VoiceCommandAction::StopDetection, QStringLiteral("StopDetection")},
+        {VoiceCommandAction::StopTracking, QStringLiteral("StopTracking")},
     };
 
     for (const auto& [action, expectedName] : atomicActions) {
@@ -45,6 +48,7 @@ void MissionIntentTest::_testActionMetadataAndClassification()
     const QList<QPair<VoiceCommandAction, QString>> compositeGoals{
         {VoiceCommandAction::Orbit, QStringLiteral("Orbit")},
         {VoiceCommandAction::GotoWaypoint, QStringLiteral("GotoWaypoint")},
+        {VoiceCommandAction::StartTracking, QStringLiteral("StartTracking")},
     };
 
     for (const auto& [action, expectedName] : compositeGoals) {
@@ -72,7 +76,7 @@ void MissionIntentTest::_testActionMetadataAndClassification()
     QVERIFY(!voiceCommandActionFromName(QStringLiteral("")).has_value());
     QVERIFY(!voiceCommandActionFromName(QStringLiteral("StartSurveillance")).has_value());
     QVERIFY(!voiceCommandActionFromName(QStringLiteral("ScanArea")).has_value());
-    QVERIFY(!voiceCommandActionFromName(QStringLiteral("StartTracking")).has_value());
+    QVERIFY(!voiceCommandActionFromName(QStringLiteral("SetTargetClass")).has_value());
     QVERIFY(!voiceCommandActionFromName(QStringLiteral("Geofence")).has_value());
     QVERIFY(!voiceCommandActionFromName(QStringLiteral("arm")).has_value());
 }

@@ -76,23 +76,17 @@ FollowVehicle::FollowVehicle(QObject* parent) : FollowVehicleInterface(parent)
     });
     _setVehicle(manager->activeVehicle());
 
-    // The manager changes its state before it starts the command. The direct connection makes sure that following has
-    // ended by then.
-    (void) connect(
-        VoiceCommandManager::instance(), &VoiceCommandManager::sessionStateChanged, this,
-        [this](VoiceCommandManager::SessionState state) {
-            if (state == VoiceCommandManager::SessionState::Executing) {
-                emit voiceCommandStarting();
-            }
-        },
-        Qt::DirectConnection);
+    // The direct connection makes sure that following has ended before the voice command sends anything.
+    (void) connect(VoiceCommandManager::instance(), &VoiceCommandManager::vehicleCommandStarting, this,
+                   &FollowVehicle::voiceCommandStarting, Qt::DirectConnection);
 }
 
 FollowVehicleStatus FollowVehicle::status() const
 {
     FollowVehicleStatus status;
-    status.voiceCommandRunning =
-        VoiceCommandManager::instance()->sessionState() == VoiceCommandManager::SessionState::Executing;
+    // The step that starts following must not prevent it.
+    const std::optional<VoiceCommandAction> action = VoiceCommandManager::instance()->executingAction();
+    status.voiceCommandRunning = action && *action != VoiceCommandAction::StartTracking;
     if (!_vehicle) {
         return status;
     }

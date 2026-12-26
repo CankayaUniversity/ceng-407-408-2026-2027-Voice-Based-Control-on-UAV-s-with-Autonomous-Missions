@@ -50,6 +50,10 @@ public:
 
     bool isFailed(Vehicle* vehicle) const override { return vehicle && _failed && _failed(); }
 
+    QString failureReason() const override { return _failureReason; }
+
+    void setFailureReason(const QString& reason) { _failureReason = reason; }
+
     void cancel(Vehicle* vehicle) override
     {
         if (_onCancel) {
@@ -64,6 +68,7 @@ private:
     Check _completed;
     Check _failed;
     QString _preConditionReason;
+    QString _failureReason;
     CancelCallback _onCancel;
     bool _hasPost;
 };
@@ -305,6 +310,21 @@ void VoiceCommandQueueRunnerTest::_testAsynchronousFailure()
     QCOMPARE(failed.at(0).at(1).toString(), QStringLiteral("Test step command is failed while executing"));
     QCOMPARE(dispatches, 1);
     QVERIFY(!runner.isRunning());
+}
+
+void VoiceCommandQueueRunnerTest::_testFailureIncludesReason()
+{
+    VoiceCommandQueueRunner runner;
+    runner.setCommandBuilder([](const MissionIntent&) -> std::unique_ptr<VoiceCommandInterface> {
+        const auto yes = []() { return true; };
+        auto command = std::make_unique<StubCommand>(yes, yes, yes, []() { return false; }, yes);
+        command->setFailureReason(QStringLiteral("No person is visible"));
+        return command;
+    });
+    QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
+    runner.start({intent(VoiceCommandAction::StartTracking)}, vehicle());
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(failed.at(0).at(1).toString(), QStringLiteral("No person is visible"));
 }
 
 void VoiceCommandQueueRunnerTest::_testCompletedPostConditionStopsWatchdog()

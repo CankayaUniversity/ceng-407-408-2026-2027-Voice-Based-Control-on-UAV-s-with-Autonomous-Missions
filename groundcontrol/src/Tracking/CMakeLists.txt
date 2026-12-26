@@ -21,6 +21,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         FollowControlLaw.cc
         FollowControlLaw.h
         FollowParameters.h
+        FollowRequest.cc
+        FollowRequest.h
         FollowVehicle.cc
         FollowVehicle.h
         FollowVehicleInterface.h
@@ -72,6 +74,7 @@ qt_add_qml_module(TrackingModule
         DetectionOverlay.qml
         DetectionToggleButton.qml
         FollowConfirmDialog.qml
+        FollowNotices.qml
         FollowStatusCard.qml
     NO_PLUGIN
 )

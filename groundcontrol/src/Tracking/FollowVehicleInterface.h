@@ -21,7 +21,7 @@ struct FollowVehicleStatus
     bool supported = false;  ///< PX4 multicopter
     bool flying = false;
     bool batteryLow = false;
-    bool voiceCommandRunning = false;
+    bool voiceCommandRunning = false;                            ///< Except for the command that starts following
     Mode mode = Mode::Other;
     qint64 heartbeatAgeMs = std::numeric_limits<qint64>::max();  ///< Age of the reported mode
     double altitude = std::numeric_limits<double>::quiet_NaN();  ///< Meters above the takeoff position
@@ -51,6 +51,7 @@ public:
     virtual void requestHold() = 0;
 
 signals:
-    /// Emitted before an approved voice command sends anything to the vehicle.
+    /// Emitted before an approved voice command sends anything to the vehicle. Not emitted for the voice commands that
+    /// control object detection and tracking.
     void voiceCommandStarting();
 };

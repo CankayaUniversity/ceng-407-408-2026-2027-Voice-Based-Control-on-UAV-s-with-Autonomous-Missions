@@ -24,7 +24,11 @@ enum class VoiceCommandAction : std::uint8_t
     Move,
     Orbit,
     EmergencyStop,
-    GotoWaypoint
+    GotoWaypoint,
+    StartDetection,
+    StopDetection,
+    StartTracking,
+    StopTracking
 };
 
 enum class VoiceCommandActionKind : std::uint8_t

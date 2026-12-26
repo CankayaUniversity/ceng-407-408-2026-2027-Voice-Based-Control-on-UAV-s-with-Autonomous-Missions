@@ -13,6 +13,9 @@
 
 #include "AudioCapture.h"
 #include "AudioDeviceManager.h"
+#include "Commands/TrackingCommands.h"
+#include "ConfirmationQueue.h"
+#include "DetectionController.h"
 #include "NLU/IntentParserInterface.h"
 #include "NLU/NluModelManager.h"
 #include "NLU/NluService.h"
@@ -1226,6 +1229,104 @@ void VoiceCommandManagerTest::_testNluConfidenceThresholdRejection()
     QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Idle);
 
     settings->nluConfidenceThreshold()->setRawValue(origThreshold);
+}
+
+void VoiceCommandManagerTest::_testTrackingNeedsDetectionEngine()
+{
+    VoiceCommandManager* const manager = VoiceCommandManager::instance();
+    QSignalSpy confirmation(manager, &VoiceCommandManager::commandConfirmationRequested);
+    QSignalSpy warning(manager, &VoiceCommandManager::voiceCommandWarning);
+
+    for (const QString& text :
+         {QStringLiteral("follow the person"), QStringLiteral("arm and take off to five meters and start detection")}) {
+        manager->_onTranscriptionFinished({true, text, 0.95f, 10, {}});
+        if (DetectionController::supported()) {
+            QTRY_COMPARE_WITH_TIMEOUT(confirmation.count(), 1, 1000);
+            QCOMPARE(warning.count(), 0);
+            manager->rejectPendingCommand();
+        } else {
+            // Nothing of the sequence can be approved.
+            QTRY_COMPARE_WITH_TIMEOUT(warning.count(), 1, 1000);
+            QCOMPARE(warning.first().first().toString(),
+                     QStringLiteral("This version of QGroundControl does not include object detection."));
+            QCOMPARE(confirmation.count(), 0);
+        }
+        QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Idle);
+        confirmation.clear();
+        warning.clear();
+    }
+
+    // Other commands do not need the engine.
+    manager->_onTranscriptionFinished({true, QStringLiteral("land"), 0.95f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(confirmation.count(), 1, 1000);
+}
+
+void VoiceCommandManagerTest::_testTrackingWarningsFollowEnabledSteps()
+{
+    if (!DetectionController::supported()) {
+        QSKIP("This build rejects the command");
+    }
+    VoiceCommandManager* const manager = VoiceCommandManager::instance();
+    QVERIFY(!manager->pendingStartsTracking());
+    manager->_onTranscriptionFinished({true, QStringLiteral("start detection and follow the person"), 0.95f, 10, {}});
+    QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Confirming, 1000);
+    QVERIFY(manager->pendingStartsTracking());
+    manager->togglePendingIntent(1);
+    QVERIFY(!manager->pendingStartsTracking());
+    manager->togglePendingIntent(1);
+    QVERIFY(manager->pendingStartsTracking());
+    manager->rejectPendingCommand();
+    QVERIFY(!manager->pendingStartsTracking());
+}
+
+void VoiceCommandManagerTest::_testVehicleCommandStarting_data()
+{
+    QTest::addColumn<QList<MissionIntent>>("intents");
+    QTest::addColumn<bool>("onApproval");
+
+    using Action = VoiceCommandAction;
+    const auto intent = [](Action action) { return MissionIntent{action, {}, -1, {}}; };
+    for (const Action action : {Action::Arm, Action::Disarm, Action::Takeoff, Action::Land, Action::Hold,
+                                Action::ReturnToLaunch, Action::ChangeAltitude, Action::ChangeHeading, Action::Move,
+                                Action::Orbit, Action::EmergencyStop, Action::GotoWaypoint}) {
+        QTest::newRow(qPrintable(voiceCommandActionName(action))) << QList<MissionIntent>{intent(action)} << true;
+    }
+    for (const Action action :
+         {Action::StartDetection, Action::StopDetection, Action::StartTracking, Action::StopTracking}) {
+        QTest::newRow(qPrintable(voiceCommandActionName(action))) << QList<MissionIntent>{intent(action)} << false;
+    }
+    QTest::newRow("tracking-then-land") << QList<MissionIntent>{intent(Action::StartTracking), intent(Action::Land)}
+                                        << true;
+    QTest::newRow("only-tracking") << QList<MissionIntent>{intent(Action::StartDetection),
+                                                           intent(Action::StartTracking)}
+                                   << false;
+}
+
+void VoiceCommandManagerTest::_testVehicleCommandStarting()
+{
+    QFETCH(QList<MissionIntent>, intents);
+    QFETCH(bool, onApproval);
+
+    VoiceCommandManager* const manager = VoiceCommandManager::instance();
+    QVERIFY(!manager->executingAction());
+    manager->_confirmationQueue->setPending(intents, QString());
+    manager->_setSessionState(VoiceCommandManager::SessionState::Confirming);
+    QVERIFY(!manager->executingAction());
+
+    QSignalSpy starting(manager, &VoiceCommandManager::vehicleCommandStarting);
+    manager->approvePendingCommand();
+    QCOMPARE(starting.count(), onApproval ? 1 : 0);
+    QVERIFY(manager->executingAction() == intents.first().action);
+
+    // Again before every step that needs it
+    for (int i = 0; i < intents.size(); ++i) {
+        starting.clear();
+        emit manager->_queueRunner->stepStarted(i);
+        QVERIFY(manager->executingAction() == intents[i].action);
+        QCOMPARE(starting.count(), isTrackingAction(intents[i].action) ? 0 : 1);
+    }
+    manager->resetSession();
+    QVERIFY(!manager->executingAction());
 }
 
 UT_REGISTER_TEST(VoiceCommandManagerTest, TestLabel::Unit, TestLabel::Utilities)

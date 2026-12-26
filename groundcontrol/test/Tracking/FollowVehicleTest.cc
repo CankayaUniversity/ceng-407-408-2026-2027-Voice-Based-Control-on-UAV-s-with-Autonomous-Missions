@@ -4,6 +4,7 @@
 #include <QtCore/QTimer>
 #include <QtTest/QTest>
 
+#include "DetectionController.h"
 #include "Fact.h"
 #include "FirmwarePlugin.h"
 #include "FollowVehicle.h"
@@ -303,6 +304,37 @@ void FollowVehicleTest::_testVoiceCommand()
         }
     }
     QCOMPARE(modeRequests, action == VoiceCommandAction::Hold ? 0 : 1);
+}
+
+void FollowVehicleTest::_testVoiceCommandForDetection()
+{
+    if (!DetectionController::supported()) {
+        QSKIP("This build rejects the command before it can be approved");
+    }
+    _startFollowing();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    // The command fails, because there is no user interface with object detection in this test. It must not end
+    // following in any case, neither when it is approved nor when it is executed.
+    approveVoiceCommand({VoiceCommandAction::StartDetection, {}, -1, {}});
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    const VoiceCommandManager* const manager = VoiceCommandManager::instance();
+    QCOMPARE(manager->sessionState(), VoiceCommandManager::SessionState::Executing);
+    QVERIFY(_follower->active());
+    QTRY_COMPARE_WITH_TIMEOUT(manager->sessionState(), VoiceCommandManager::SessionState::Idle, TestTimeout::shortMs());
+    QCOMPARE(_follower->state(), State::Following);
+
+    // Following can only be started by the command for it, not by a button while another command is running.
+    _follower->stop();
+    QTRY_VERIFY2_WITH_TIMEOUT(_follower->canStart(), qPrintable(_follower->startProblem()), TestTimeout::mediumMs());
+    approveVoiceCommand({VoiceCommandAction::StartDetection, {}, -1, {}});
+    QVERIFY(_followVehicle->status().voiceCommandRunning);
+    VoiceCommandManager::instance()->resetSession();
+    approveVoiceCommand({VoiceCommandAction::StartTracking, {}, -1, {}});
+    QVERIFY(!_followVehicle->status().voiceCommandRunning);
 }
 
 void FollowVehicleTest::_testConnectionLost()

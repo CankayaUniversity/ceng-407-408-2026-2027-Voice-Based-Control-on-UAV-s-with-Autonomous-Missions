@@ -21,10 +21,18 @@ DetectionConfig defaultConfig()
     return config;
 }
 
+QPointer<DetectionController>& currentInstance()
+{
+    static QPointer<DetectionController> instance;
+    return instance;
+}
+
 }  // namespace
 
 DetectionController::DetectionController(QObject* parent) : DetectionController(nullptr, defaultConfig(), parent)
 {
+    currentInstance() = this;
+
     // Do not keep the model in memory while the video is disabled in the settings.
     const auto stopWithoutVideo = [this]() {
         if (!VideoManager::instance()->hasVideo()) {
@@ -45,6 +53,16 @@ DetectionController::DetectionController(DetectionWorker::DetectorFactory detect
                                          const DetectionConfig& config, QObject* parent)
     : QObject(parent), _detectorFactory(std::move(detectorFactory)), _config(config)
 {}
+
+DetectionController* DetectionController::instance()
+{
+    return currentInstance();
+}
+
+QString DetectionController::unsupportedText()
+{
+    return tr("This version of QGroundControl does not include object detection.");
+}
 
 bool DetectionController::supported()
 {
@@ -132,7 +150,7 @@ QString DetectionController::_describeError() const
         case DetectionError::None:
             return QString();
         case DetectionError::NoEngine:
-            return tr("This version of QGroundControl does not include object detection.");
+            return unsupportedText();
         case DetectionError::ModelNotFound: {
             const QStringList directories = _config.modelDirectories.isEmpty()
                                                 ? TrackingModelResolver::searchDirectories()

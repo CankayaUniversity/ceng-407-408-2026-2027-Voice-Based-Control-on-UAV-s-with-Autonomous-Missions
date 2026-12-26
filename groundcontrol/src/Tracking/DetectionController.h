@@ -51,7 +51,13 @@ public:
     DetectionController(DetectionWorker::DetectorFactory detectorFactory, const DetectionConfig& config,
                         QObject* parent = nullptr);
 
+    /// The object that the user interface uses. Null before the user interface has created it.
+    static DetectionController* instance();
+
     static bool supported();
+
+    /// Tells the user that supported() is false.
+    static QString unsupportedText();
 
     State state() const;
 

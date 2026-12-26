@@ -245,6 +245,14 @@ Item {
                     }
                 }
 
+                // Warnings for commands that let the vehicle follow an object
+                Loader {
+                    Layout.fillWidth: true
+                    active:           _voiceManager ? _voiceManager.pendingStartsTracking : false
+                    visible:          active
+                    source:           "qrc:/qml/QGroundControl/Tracking/FollowNotices.qml"
+                }
+
                 RowLayout {
                     Layout.fillWidth: true
                     spacing:          ScreenTools.defaultFontPixelWidth
