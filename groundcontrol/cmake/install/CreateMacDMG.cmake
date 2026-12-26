@@ -21,6 +21,20 @@ file(MAKE_DIRECTORY "${QGC_DMG_PATH}")
 
 file(COPY "${QGC_STAGING_BUNDLE_PATH}" DESTINATION "${QGC_DMG_PATH}")
 
+# Bundle interactive Whisper STT model downloader alongside the .app in the DMG
+if(DEFINED QGC_DEPLOY_MODELS_DIR AND EXISTS "${QGC_DEPLOY_MODELS_DIR}/Install-STT-Models.command")
+    file(COPY
+        "${QGC_DEPLOY_MODELS_DIR}/Install-STT-Models.command"
+        "${QGC_DEPLOY_MODELS_DIR}/install_stt_models.sh"
+        "${QGC_DEPLOY_MODELS_DIR}/stt_models.json"
+        DESTINATION "${QGC_DMG_PATH}"
+        FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE
+    )
+    file(CHMOD "${QGC_DMG_PATH}/stt_models.json"
+        FILE_PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
+    )
+endif()
+
 # ============================================================================
 # Create DMG
 # ============================================================================
