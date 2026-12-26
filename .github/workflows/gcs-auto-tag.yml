@@ -18,8 +18,8 @@ permissions:
   contents: write
 
 jobs:
-  compute-and-tag:
-    name: Compute SemVer & Push Tag
+  compute-version:
+    name: Compute Next SemVer
     runs-on: ubuntu-24.04
     outputs:
       should_tag: ${{ steps.version.outputs.should_tag }}
@@ -47,24 +47,14 @@ jobs:
         run: |
           python3 .github/scripts/compute_next_gcs_version.py --github-output "$GITHUB_OUTPUT"
 
-      - name: Create and push SemVer tag
-        if: steps.guard.outputs.has_gcs == 'true' && steps.version.outputs.should_tag == 'true'
-        env:
-          NEXT_TAG: ${{ steps.version.outputs.next_tag }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "${NEXT_TAG}" -m "Release ${NEXT_TAG}"
-          git push origin "${NEXT_TAG}"
-          echo "Created and pushed tag ${NEXT_TAG}"
-
   release:
-    name: Build & Publish GCS Release
-    needs: compute-and-tag
-    if: needs.compute-and-tag.outputs.should_tag == 'true'
+    name: Build, Tag & Publish GCS Release
+    needs: compute-version
+    if: needs.compute-version.outputs.should_tag == 'true'
     permissions:
       contents: write
     uses: ./.github/workflows/gcs-release.yml
     with:
-      tag_name: ${{ needs.compute-and-tag.outputs.next_tag }}
+      tag_name: ${{ needs.compute-version.outputs.next_tag }}
+      create_tag: true
     secrets: inherit

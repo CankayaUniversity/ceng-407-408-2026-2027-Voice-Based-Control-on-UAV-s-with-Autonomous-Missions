@@ -7,9 +7,14 @@ on:
   workflow_call:
     inputs:
       tag_name:
-        description: 'Release tag name created by caller workflow (e.g. gcs/v1.1.0)'
+        description: 'Release tag name (e.g. gcs/v1.1.0)'
         required: true
         type: string
+      create_tag:
+        description: 'Create and push tag after all platform builds succeed'
+        required: false
+        default: false
+        type: boolean
   workflow_dispatch:
     inputs:
       tag_name:
@@ -70,7 +75,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.verify-gcs.outputs.tag_name || github.ref }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
       - name: Configure Git for submodule checkout
@@ -208,7 +213,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.verify-gcs.outputs.tag_name || github.ref }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
       - name: Configure Git for submodule checkout
@@ -332,7 +337,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.verify-gcs.outputs.tag_name || github.ref }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
       - name: Configure Git for submodule checkout
@@ -443,6 +448,28 @@ jobs:
       contents: write
 
     steps:
+      - name: Checkout commit for tagging
+        if: inputs.create_tag == true
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Create and push SemVer tag
+        if: inputs.create_tag == true
+        env:
+          TAG_NAME: ${{ needs.verify-gcs.outputs.tag_name }}
+        run: |
+          if git rev-parse "refs/tags/${TAG_NAME}" >/dev/null 2>&1; then
+            echo "Tag ${TAG_NAME} already exists; skipping tag creation."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "${TAG_NAME}" -m "Release ${TAG_NAME}"
+            git push origin "${TAG_NAME}"
+            echo "Created and pushed tag ${TAG_NAME} on ${GITHUB_SHA}"
+          fi
+
       - name: Download all build artifacts
         uses: actions/download-artifact@v4
         with:
