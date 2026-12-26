@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import QGroundControl
 import QGroundControl.Controls
 
-/// Lists the detected objects and lets the user select one of them. Looks like the Task List.
+/// Lists the detected objects, and lets the user select one of them and track it. Looks like the Task List.
 Item {
     id: root
 
@@ -14,6 +14,7 @@ Item {
 
     readonly property var _selection: DetectionController.selection
     readonly property var _objects: DetectionController.detections
+    readonly property var _follower: DetectionController.follower
 
     // There is no room for a list if not even one object fits below the header.
     readonly property bool _showList: expanded && maxPanelHeight >= _headerHeight + _minimumListHeight
@@ -28,6 +29,17 @@ Item {
     visible: DetectionController.state === DetectionController.On
 
     QGCPalette { id: qgcPal; colorGroupEnabled: true }
+
+    QGCPopupDialogFactory {
+        id: followDialogFactory
+        dialogComponent: followDialogComponent
+    }
+
+    Component {
+        id: followDialogComponent
+
+        FollowConfirmDialog {}
+    }
 
     DetectionCard {
         id: panel
@@ -190,7 +202,7 @@ Item {
                     readonly property color accentColor: selected ? qgcPal.colorBlue : qgcPal.colorGrey
 
                     width: objectListView.width
-                    height: cardRow.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.75
+                    height: cardColumn.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.75
                     radius: ScreenTools.defaultFontPixelWidth * 0.4
                     color: Qt.tint(qgcPal.window, Qt.rgba(accentColor.r, accentColor.g, accentColor.b,
                                                           cardMouse.containsMouse ? 0.34 : (selected ? 0.24 : 0.18)))
@@ -220,52 +232,90 @@ Item {
                         }
                     }
 
-                    RowLayout {
-                        id: cardRow
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.leftMargin: ScreenTools.defaultFontPixelWidth * 1.15
-                        anchors.rightMargin: ScreenTools.defaultFontPixelWidth * 0.8
-                        spacing: ScreenTools.defaultFontPixelWidth * 0.6
-                        opacity: objectCard.lost ? 0.6 : 1.0
-
-                        Behavior on opacity {
-                            NumberAnimation { duration: 180 }
-                        }
-
-                        QGCLabel {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            text: qsTr("%1 #%2").arg(objectCard.label).arg(objectCard.objectId)
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            font.bold: objectCard.selected
-                            color: qgcPal.text
-                        }
-
-                        DetectionBadge {
-                            // Always as wide as the longest text, so that nothing moves when the value changes
-                            Layout.preferredWidth: Math.max(percentMetrics.width, lostMetrics.width)
-                                                   + ScreenTools.defaultFontPixelWidth * 1.4
-                            accentColor: objectCard.lost ? qgcPal.colorOrange : objectCard.accentColor
-
-                            QGCLabel {
-                                objectName: "detectedCardStatus" + objectCard.objectId
-                                text: objectCard.lost ? lostMetrics.text
-                                                      : qsTr("%1%").arg(Math.round(objectCard.confidence * 100))
-                                font: percentMetrics.font
-                                color: qgcPal.text
-                            }
-                        }
-                    }
-
+                    // Below the button for tracking
                     MouseArea {
                         id: cardMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root._selection.toggle(objectCard.objectId)
+                    }
+
+                    ColumnLayout {
+                        id: cardColumn
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: ScreenTools.defaultFontPixelWidth * 1.15
+                        anchors.rightMargin: ScreenTools.defaultFontPixelWidth * 0.8
+                        spacing: ScreenTools.defaultFontPixelHeight * 0.4
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: ScreenTools.defaultFontPixelWidth * 0.6
+                            opacity: objectCard.lost ? 0.6 : 1.0
+
+                            Behavior on opacity {
+                                NumberAnimation { duration: 180 }
+                            }
+
+                            QGCLabel {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: qsTr("%1 #%2").arg(objectCard.label).arg(objectCard.objectId)
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                font.bold: objectCard.selected
+                                color: qgcPal.text
+                            }
+
+                            DetectionBadge {
+                                // Always as wide as the longest text, so that nothing moves when the value changes
+                                Layout.preferredWidth: Math.max(percentMetrics.width, lostMetrics.width)
+                                                       + ScreenTools.defaultFontPixelWidth * 1.4
+                                accentColor: objectCard.lost ? qgcPal.colorOrange : objectCard.accentColor
+
+                                QGCLabel {
+                                    objectName: "detectedCardStatus" + objectCard.objectId
+                                    text: objectCard.lost ? lostMetrics.text
+                                                          : qsTr("%1%").arg(Math.round(objectCard.confidence * 100))
+                                    font: percentMetrics.font
+                                    color: qgcPal.text
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            // Room for two lines, so that the card keeps its size when the reason changes
+                            Layout.minimumHeight: ScreenTools.defaultFontPixelHeight * 1.9
+                            spacing: ScreenTools.defaultFontPixelWidth * 0.6
+                            visible: objectCard.selected
+
+                            QGCLabel {
+                                objectName: "trackProblem"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: root._follower.startProblem
+                                textFormat: Text.PlainText
+                                wrapMode: Text.WordWrap
+                                font.pointSize: ScreenTools.smallFontPointSize
+                                color: qgcPal.text
+                            }
+
+                            QGCButton {
+                                objectName: "trackButton"
+                                heightFactor: 0.25
+                                primary: true
+                                enabled: root._follower.canStart
+                                text: qsTr("Track")
+                                onClicked: followDialogFactory.open({
+                                    objectId: objectCard.objectId,
+                                    targetName: qsTr("%1 #%2").arg(objectCard.label).arg(objectCard.objectId),
+                                    vehicleId: root._follower.vehicleId
+                                })
+                            }
+                        }
                     }
                 }
             }

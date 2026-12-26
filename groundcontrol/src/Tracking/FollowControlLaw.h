@@ -28,6 +28,13 @@ public:
     /// Forgets the object and its distance. The next command starts at standstill.
     void reset();
 
+    /// Makes the next command start at standstill again. Keeps the object and its distance.
+    void halt()
+    {
+        _command = {};
+        _lastUpdate.reset();
+    }
+
     /// Sets the detected box in normalized [0.0, 1.0] video coordinates. Returns false and ignores it if it is invalid.
     bool addMeasurement(const QRectF& box, qint64 timeMs);
 

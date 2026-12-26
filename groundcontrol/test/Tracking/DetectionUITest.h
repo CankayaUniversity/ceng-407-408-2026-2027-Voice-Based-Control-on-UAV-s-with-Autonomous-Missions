@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QtCore/QTemporaryDir>
+#include <QtCore/QTimer>
 
 #include "QmlUITestBase.h"
 #include "TrackingTypes.h"
@@ -28,6 +29,11 @@ private slots:
     void _testPanelLayout();
     void _testPanelMatchesTaskList_data();
     void _testPanelMatchesTaskList();
+    void _testTrackNeedsFollowableClass();
+    void _testTracking();
+    void _testTrackingDialogConditions();
+    void _testStopWithOpenDialog();
+    void _testClosingEndsTracking();
 
 private:
     /// Starts the user interface and switches detection on, without any video. Check for failures afterwards.
@@ -39,8 +45,21 @@ private:
     /// Replaces the results of the detector.
     void _showObjects(const QList<TrackedObject>& objects);
 
+    /// Starts detection with a visible, selected person (number 2) and a vehicle that is ready to follow it. Check for
+    /// failures afterwards.
+    void _prepareTracking();
+
+    /// Confirms the dialog and waits until the vehicle follows the person. Check for failures afterwards.
+    void _startTracking();
+
+    /// Shows an object again and again, like detection does.
+    void _showVideo(const TrackedObject& object, const QStringList& labels);
+
     DetectionController* _controller() const;
 
     QTemporaryDir _modelDirectory;
     QByteArray _previousModelDirectory;
+    QTimer _videoTimer;
+    QPointer<MockLink> _mockLink;
+    Vehicle* _vehicle = nullptr;
 };

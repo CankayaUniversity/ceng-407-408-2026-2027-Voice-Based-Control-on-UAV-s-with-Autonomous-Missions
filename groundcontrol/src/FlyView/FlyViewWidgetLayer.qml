@@ -246,6 +246,12 @@ Item {
                                                                      : voiceExecutionPanel.y
     }
 
+    //-- Status and stop button while the vehicle follows an object, shown on top of all views
+    Loader {
+        active: DetectionController.supported
+        source: "qrc:/qml/QGroundControl/Tracking/FollowStatusCard.qml"
+    }
+
     Loader {
         id: preFlightChecklistLoader
         sourceComponent: preFlightChecklistPopup

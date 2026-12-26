@@ -5,10 +5,13 @@
 #include <QtCore/QString>
 #include <QtMultimedia/QVideoSink>
 #include <QtQmlIntegration/QtQmlIntegration>
+#include <memory>
 
 #include "DetectionListModel.h"
 #include "DetectionService.h"
+#include "FollowVehicle.h"
 #include "ObjectSelection.h"
+#include "TargetFollower.h"
 
 /// \brief Connects object detection to the live video and to the user interface.
 ///
@@ -27,6 +30,8 @@ class DetectionController : public QObject
     Q_PROPERTY(QString errorText READ errorText NOTIFY stateChanged)
     Q_PROPERTY(DetectionListModel* detections READ detections CONSTANT)
     Q_PROPERTY(ObjectSelection* selection READ selection CONSTANT)
+    /// Lets the vehicle follow the selected object. Null if this build has no detection engine.
+    Q_PROPERTY(TargetFollower* follower READ follower CONSTANT)
     /// Video that is analyzed.
     Q_PROPERTY(QVideoSink* videoSink READ videoSink WRITE setVideoSink NOTIFY videoSinkChanged)
 
@@ -42,7 +47,7 @@ public:
 
     explicit DetectionController(QObject* parent = nullptr);
 
-    /// For tests: uses the given engine and parameters.
+    /// For tests: uses the given engine and parameters, and does not create a follower.
     DetectionController(DetectionWorker::DetectorFactory detectorFactory, const DetectionConfig& config,
                         QObject* parent = nullptr);
 
@@ -55,6 +60,8 @@ public:
     DetectionListModel* detections() { return &_detections; }
 
     ObjectSelection* selection() { return &_selection; }
+
+    TargetFollower* follower() { return _follower.get(); }
 
     QVideoSink* videoSink() const { return _videoSink; }
 
@@ -79,6 +86,8 @@ private:
     const DetectionConfig _config;
     DetectionListModel _detections;
     ObjectSelection _selection;
+    std::unique_ptr<FollowVehicle> _followVehicle;
+    std::unique_ptr<TargetFollower> _follower;
     DetectionService* _service = nullptr;
     QPointer<QVideoSink> _videoSink;
     QString _errorText;

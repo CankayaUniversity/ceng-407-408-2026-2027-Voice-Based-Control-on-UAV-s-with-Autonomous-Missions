@@ -34,6 +34,11 @@ DetectionController::DetectionController(QObject* parent) : DetectionController(
     (void) connect(VideoManager::instance(), &VideoManager::hasVideoChanged, this, stopWithoutVideo);
     (void) connect(SettingsManager::instance()->videoSettings()->streamEnabled(), &Fact::rawValueChanged, this,
                    stopWithoutVideo);
+
+    if (supported()) {
+        _followVehicle = std::make_unique<FollowVehicle>();
+        _follower = std::make_unique<TargetFollower>(_followVehicle.get(), &_selection);
+    }
 }
 
 DetectionController::DetectionController(DetectionWorker::DetectorFactory detectorFactory,
@@ -115,6 +120,9 @@ void DetectionController::_createService()
 void DetectionController::_onServiceStateChanged()
 {
     _errorText = _describeError();
+    if (_follower) {
+        _follower->setDetectionRunning(state() == State::On);
+    }
     emit stateChanged();
 }
 

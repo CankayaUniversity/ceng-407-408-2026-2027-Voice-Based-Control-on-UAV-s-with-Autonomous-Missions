@@ -1,7 +1,7 @@
 # ============================================================================
 # Tracking Module
 # Object detection and numbering on live video (worker thread, frame hand-off, preprocessing, YOLO output decoding,
-# tracking, selection, control law for following)
+# tracking, selection, following the selected object)
 # ============================================================================
 
 target_sources(${CMAKE_PROJECT_NAME}
@@ -21,6 +21,9 @@ target_sources(${CMAKE_PROJECT_NAME}
         FollowControlLaw.cc
         FollowControlLaw.h
         FollowParameters.h
+        FollowVehicle.cc
+        FollowVehicle.h
+        FollowVehicleInterface.h
         FramePreprocessor.cc
         FramePreprocessor.h
         LatestFrameMailbox.cc
@@ -38,6 +41,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         ObjectTracker.h
         PixelFormatLayout.cc
         PixelFormatLayout.h
+        TargetFollower.cc
+        TargetFollower.h
         TrackingModelResolver.cc
         TrackingModelResolver.h
         TrackingParameters.h
@@ -66,6 +71,8 @@ qt_add_qml_module(TrackingModule
         DetectionCard.qml
         DetectionOverlay.qml
         DetectionToggleButton.qml
+        FollowConfirmDialog.qml
+        FollowStatusCard.qml
     NO_PLUGIN
 )
 

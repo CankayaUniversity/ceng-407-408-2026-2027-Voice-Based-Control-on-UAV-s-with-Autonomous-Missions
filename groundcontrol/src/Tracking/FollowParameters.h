@@ -24,6 +24,37 @@ inline bool isFollowableClass(const QString& label)
     });
 }
 
+// Conditions for starting
+inline constexpr double kFollowMinAltitude = 3.0;    ///< Meters above the takeoff position
+inline constexpr double kFollowMinBoxHeight = 0.08;  ///< Relative to the picture. A smaller object is too far away.
+inline constexpr double kFollowMaxBoxHeight = 0.60;  ///< Relative to the picture. A larger object is too close.
+
+// Following ends after this time or at this distance from the start.
+inline constexpr int kFollowMaxDurationMs = 120000;
+inline constexpr double kFollowMaxDistance = 100.0;  ///< Meters
+
+/// The vehicle waits this long for a lost object, standing still.
+inline constexpr int kFollowLostTimeoutMs = 3000;
+
+/// Interval of the velocity commands. PX4 leaves Offboard mode if it gets less than two per second.
+inline constexpr int kFollowUpdateIntervalMs = 100;
+
+/// PX4 accepts Offboard mode only after it has received velocity commands for about one second.
+inline constexpr int kFollowPrepareMs = 1100;
+inline constexpr int kFollowStartTimeoutMs = 4000;  ///< Starting is canceled after this time
+
+/// Without telemetry for this long, the vehicle stands still. Heartbeats come once per second.
+inline constexpr int kFollowTelemetryTimeoutMs = 2000;
+
+/// The reported mode can be older than a mode request for this long after the request.
+inline constexpr int kFollowModeDelayMs = 300;
+inline constexpr int kFollowStopTimeoutMs = 6000;
+inline constexpr int kFollowMaxHoldRequests = 3;
+
+// Keeping the altitude
+inline constexpr double kFollowAltitudeGain = 0.5;      ///< Vertical speed per error, 1/s
+inline constexpr double kFollowMaxVerticalSpeed = 0.5;  ///< m/s
+
 /// \brief Parameters of FollowControlLaw. Only tests need other values than the defaults.
 struct FollowParameters
 {

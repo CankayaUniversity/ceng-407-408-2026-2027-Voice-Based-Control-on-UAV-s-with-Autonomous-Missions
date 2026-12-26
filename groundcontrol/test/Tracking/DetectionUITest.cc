@@ -9,10 +9,13 @@
 
 #include "DetectionController.h"
 #include "Fact.h"
+#include "MockLink.h"
 #include "QGCPalette.h"
 #include "SettingsManager.h"
+#include "TargetFollower.h"
 #include "TestOnnxModel.h"
 #include "TestVideoFrame.h"
+#include "Vehicle.h"
 #include "VideoSettings.h"
 
 UT_REGISTER_TEST(DetectionUITest, TestLabel::Integration)
@@ -95,6 +98,8 @@ void DetectionUITest::init()
 
 void DetectionUITest::cleanup()
 {
+    disconnectMockLink(_mockLink);
+    _videoTimer.stop();
     QmlUITestBase::cleanup();
     if (_previousModelDirectory.isNull()) {
         qunsetenv(kModelDirectoryVariable);
@@ -114,6 +119,8 @@ void DetectionUITest::_testButton()
     expectLogMessage("Tracking.DetectionService", QtWarningMsg,
                      QRegularExpression(QStringLiteral("Object detection stopped: Cannot load model")));
     QVERIFY(clickButton(QStringLiteral("detectionToggleButton")));
+    // The first use of the GPU can take several seconds.
+    QTRY_COMPARE_WITH_TIMEOUT(_controller()->state(), DetectionController::State::Error, TestTimeout::longMs());
     QVERIFY(verifyText(QStringLiteral("detectionStatus"), QStringLiteral("Error"), QStringLiteral("damaged model")));
     verifyExpectedLogMessage();
     const QQuickItem* const errorLabel = findVisibleItem(_rootItem, QStringLiteral("detectionError"));
@@ -278,7 +285,7 @@ void DetectionUITest::_startDetection()
     QVERIFY(_controller());
     QVERIFY(verifyVisibility(QStringLiteral("detectedPanel"), false, QStringLiteral("detection off")));
     QVERIFY(clickButton(QStringLiteral("detectionToggleButton")));
-    QTRY_COMPARE_WITH_TIMEOUT(_controller()->state(), DetectionController::State::On, TestTimeout::mediumMs());
+    QTRY_COMPARE_WITH_TIMEOUT(_controller()->state(), DetectionController::State::On, TestTimeout::longMs());
     QVERIFY(verifyVisibility(QStringLiteral("detectedPanel"), true, QStringLiteral("detection on")));
 }
 
@@ -544,4 +551,208 @@ void DetectionUITest::_testPanelMatchesTaskList()
             .arg(card->height());
     };
     QTRY_COMPARE_WITH_TIMEOUT(look(panelCard), look(taskListCard), TestTimeout::mediumMs());
+}
+
+void DetectionUITest::_showVideo(const TrackedObject& object, const QStringList& labels)
+{
+    const auto show = [this, object, labels]() {
+        _controller()->detections()->setObjects({object}, labels);
+        _controller()->selection()->setObjects({object}, labels);
+    };
+    (void) _videoTimer.disconnect();
+    (void) connect(&_videoTimer, &QTimer::timeout, this, show);
+    _videoTimer.start(50);
+    show();
+}
+
+void DetectionUITest::_prepareTracking()
+{
+    // The build does not contain the schemas for the metadata of the vehicle.
+    ignoreLogMessage("ComponentInformation.CompInfoGeneral", QtWarningMsg,
+                     QRegularExpression(QStringLiteral("Metadata json schema validation failed:")));
+    ignoreLogMessage("ComponentInformation.CompInfoParam", QtWarningMsg,
+                     QRegularExpression(QStringLiteral("Metadata json schema validation failed:")));
+    // The computer has no pressure sensor.
+    ignoreLogMessage("Utilities.QGCSensors", QtWarningMsg, QRegularExpression(QStringLiteral("[Pp]ressure")));
+
+    _startDetection();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(clickButton(QStringLiteral("detectedPanelHeader")));
+    _showVideo(object(2), {QStringLiteral("person")});
+    QVERIFY(_waitForPanel());
+    QVERIFY(clickButton(QStringLiteral("detectedCard2")));
+    QVERIFY(verifyEnabled(QStringLiteral("trackButton"), false, QStringLiteral("no vehicle")));
+    QVERIFY(verifyText(QStringLiteral("trackProblem"), QStringLiteral("No connected vehicle"), QStringLiteral("")));
+
+    _mockLink = connectMockLinkAndWaitReady([]() { return MockLink::startPX4MockLink(); }, _vehicle);
+    QVERIFY(_mockLink);
+    QVERIFY(verifyText(QStringLiteral("trackProblem"), QStringLiteral("The vehicle is not flying"),
+                       QStringLiteral("on the ground")));
+    _vehicle->sendMavCommand(_vehicle->defaultComponentId(), MAV_CMD_NAV_TAKEOFF, false, 0, 0, 0, 0, 0, 0, 5);
+    QTRY_VERIFY_WITH_TIMEOUT(_vehicle->flying() && _vehicle->armed(), TestTimeout::mediumMs());
+    _vehicle->setFlightMode(_vehicle->pauseFlightMode());
+    QVERIFY(verifyEnabled(QStringLiteral("trackButton"), true, QStringLiteral("flying")));
+    QVERIFY(verifyText(QStringLiteral("trackProblem"), QString(), QStringLiteral("flying")));
+}
+
+void DetectionUITest::_startTracking()
+{
+    QVERIFY(_waitForPanel());
+    QVERIFY(clickButton(QStringLiteral("trackButton")));
+    QVERIFY(waitForDialog(QStringLiteral("Track person #2?")));
+    QVERIFY(clickButton(QStringLiteral("followDialogStart")));
+    QTRY_COMPARE_WITH_TIMEOUT(_controller()->follower()->state(), TargetFollower::State::Following,
+                              TestTimeout::mediumMs());
+}
+
+void DetectionUITest::_testTrackNeedsFollowableClass()
+{
+    _startDetection();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(clickButton(QStringLiteral("detectedPanelHeader")));
+    _showVideo(object(2), {QStringLiteral("airplane")});
+    QVERIFY(_waitForPanel());
+    QVERIFY(verifyVisibility(QStringLiteral("trackButton"), false, QStringLiteral("not selected")));
+    QVERIFY(clickButton(QStringLiteral("detectedCard2")));
+    QVERIFY(verifyEnabled(QStringLiteral("trackButton"), false, QStringLiteral("airplane")));
+    QVERIFY(verifyText(QStringLiteral("trackProblem"),
+                       QStringLiteral("Can only track: person, bicycle, car, motorcycle, bus, truck, sports ball"),
+                       QStringLiteral("airplane")));
+}
+
+void DetectionUITest::_testTracking()
+{
+    _prepareTracking();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    const TargetFollower* const follower = _controller()->follower();
+    QVERIFY(verifyVisibility(QStringLiteral("followStatusCard"), false, QStringLiteral("before")));
+
+    // Nothing happens without the approval of the operator.
+    QVERIFY(_waitForPanel());
+    QVERIFY(clickButton(QStringLiteral("trackButton")));
+    QVERIFY(waitForDialog(QStringLiteral("Track person #2?")));
+    QVERIFY(verifyText(QStringLiteral("followDialogTarget"), QStringLiteral("person #2"), QStringLiteral("dialog")));
+    QVERIFY(clickButton(QStringLiteral("followDialogCancel")));
+    QVERIFY(verifyVisibility(QStringLiteral("followDialogStart"), false, QStringLiteral("canceled")));
+    QCOMPARE(follower->state(), TargetFollower::State::Idle);
+    QCOMPARE(_vehicle->flightMode(), _vehicle->pauseFlightMode());
+
+    _startTracking();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QCOMPARE(_vehicle->flightMode(), QStringLiteral("Offboard"));
+    QVERIFY(verifyText(QStringLiteral("followStatusText"), QStringLiteral("Following person #2"),
+                       QStringLiteral("following")));
+    QVERIFY(verifyEnabled(QStringLiteral("trackButton"), false, QStringLiteral("following")));
+
+    // The card is in the middle and does not cover the panel, even in this small window.
+    const QQuickItem* const card = findVisibleItem(_rootItem, QStringLiteral("followStatusCard"), 0);
+    const QQuickItem* const panel = findVisibleItem(_rootItem, QStringLiteral("detectedPanel"), 0);
+    QVERIFY(card && panel);
+    const QRectF cardArea = card->mapRectToScene(card->boundingRect());
+    QCOMPARE_LE(qAbs(cardArea.center().x() - _window->width() / 2.0), 1.0);
+    QVERIFY(!cardArea.intersects(panel->mapRectToScene(panel->boundingRect())));
+
+    // The button to stop is red and works on every page, and in a small window.
+    const QGCPalette palette;
+    QVERIFY(verifyProperty(QStringLiteral("stopTrackingButton"), "backgroundColor", palette.colorRed(),
+                           QStringLiteral("following")));
+    _window->resize(1024, 640);
+    QVERIFY(clickToolSelectDropdownButton(QStringLiteral("toolbar_viewPlan")));
+    QVERIFY(verifyVisibility(QStringLiteral("detectedPanel"), false, QStringLiteral("Plan View")));
+    QVERIFY(verifyVisibility(QStringLiteral("stopTrackingButton"), true, QStringLiteral("Plan View")));
+    QVERIFY(clickButton(QStringLiteral("stopTrackingButton")));
+    QTRY_COMPARE_WITH_TIMEOUT(_vehicle->flightMode(), _vehicle->pauseFlightMode(), TestTimeout::mediumMs());
+    QTRY_VERIFY_WITH_TIMEOUT(!follower->active(), TestTimeout::mediumMs());
+    QVERIFY(
+        verifyText(QStringLiteral("followStatusText"), QStringLiteral("Tracking stopped"), QStringLiteral("stopped")));
+    QVERIFY(verifyVisibility(QStringLiteral("stopTrackingButton"), false, QStringLiteral("stopped")));
+    QTRY_VERIFY_WITH_TIMEOUT(!findVisibleItem(_rootItem, QStringLiteral("followStatusCard"), 0), TestTimeout::longMs());
+}
+
+void DetectionUITest::_testTrackingDialogConditions()
+{
+    _prepareTracking();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(_waitForPanel());
+    QVERIFY(clickButton(QStringLiteral("trackButton")));
+    QVERIFY(waitForDialog(QStringLiteral("Track person #2?")));
+
+    const auto verifyProblem = [this](const QString& problem) {
+        return verifyEnabled(QStringLiteral("followDialogStart"), problem.isEmpty(), problem) &&
+               verifyText(QStringLiteral("followDialogProblem"), problem, QStringLiteral("dialog"));
+    };
+    QVERIFY(verifyProblem(QString()));
+    QVERIFY(verifyVisibility(QStringLiteral("followDialogWarning"), true, QStringLiteral("COM_OBL_RC_ACT is 0")));
+
+    _showVideo(object(2, 0.9f, true), {QStringLiteral("person")});
+    QVERIFY(verifyProblem(QStringLiteral("The object is lost")));
+    _showVideo(object(2), {QStringLiteral("person")});
+    QVERIFY(verifyProblem(QString()));
+    _videoTimer.stop();
+    QVERIFY(verifyProblem(QStringLiteral("No current video")));
+    _videoTimer.start();
+    QVERIFY(verifyProblem(QString()));
+
+    _vehicle->setFlightMode(QStringLiteral("Return"));
+    QVERIFY(verifyProblem(QStringLiteral("Switch to Hold or Position mode")));
+    _vehicle->setFlightMode(QStringLiteral("Position"));
+    QVERIFY(verifyProblem(QString()));
+
+    // Another object is not what the operator was asked about, even if it is selected.
+    _showVideo(object(4), {QStringLiteral("person")});
+    QVERIFY(verifyProblem(QStringLiteral("person #2 is no longer selected")));
+    _controller()->selection()->toggle(4);
+    QTRY_VERIFY_WITH_TIMEOUT(_controller()->follower()->canStart(), TestTimeout::shortMs());
+    QVERIFY(verifyProblem(QStringLiteral("person #2 is no longer selected")));
+    QCOMPARE(_controller()->follower()->state(), TargetFollower::State::Idle);
+}
+
+void DetectionUITest::_testStopWithOpenDialog()
+{
+    _prepareTracking();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    _startTracking();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(QMetaObject::invokeMethod(_window, "_showMessageDialog", Q_ARG(QVariant, QStringLiteral("Other dialog")),
+                                      Q_ARG(QVariant, QStringLiteral("Text"))));
+    QVERIFY(waitForDialog(QStringLiteral("Other dialog")));
+    QVERIFY(clickButton(QStringLiteral("stopTrackingButton")));
+    QTRY_VERIFY_WITH_TIMEOUT(!_controller()->follower()->active(), TestTimeout::mediumMs());
+    QCOMPARE(_controller()->follower()->endReason(), TargetFollower::EndReason::StoppedByUser);
+    QVERIFY(dialogVisible(QStringLiteral("Other dialog")));
+    QVERIFY(acceptDialog());
+}
+
+void DetectionUITest::_testClosingEndsTracking()
+{
+    _prepareTracking();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    _startTracking();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    (void) _window->close();
+    QVERIFY(waitForDialog(QStringLiteral("Active Vehicle Connections")));
+    QCOMPARE(_controller()->follower()->endReason(), TargetFollower::EndReason::Closing);
+    QTRY_COMPARE_WITH_TIMEOUT(_vehicle->flightMode(), _vehicle->pauseFlightMode(), TestTimeout::mediumMs());
+
+    // Tracking does not continue if the operator decides not to close the application.
+    QVERIFY(rejectDialog());
+    QTRY_COMPARE_WITH_TIMEOUT(_controller()->follower()->state(), TargetFollower::State::Idle, TestTimeout::mediumMs());
 }
