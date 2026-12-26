@@ -53,6 +53,7 @@ MissionIntent makeSynthesizedIntent(VoiceCommandAction action, const QString& su
         .parameters = parameters,
         .targetVehicleId = targetVehicleId,
         .displaySummary = summary,
+        .generatedPrerequisite = true,
     };
 }
 
@@ -108,14 +109,18 @@ QString formatOrbitSummary(const MissionIntent& intent)
     const std::optional<double> speed = finitePositiveParam(intent.parameters, VoiceCommandParam::speed());
 
     QString summary = QStringLiteral("Orbit");
+    if (intent.parameters.contains(VoiceCommandParam::waypointNumber())) {
+        summary += QStringLiteral(" waypoint %1").arg(intent.parameters.value(VoiceCommandParam::waypointNumber()).toInt());
+    } else {
+        summary += QStringLiteral(" around current position");
+    }
 
     if (altitude.has_value()) {
         summary += QStringLiteral(" at %1 m").arg(formatNumber(*altitude));
     }
 
-    if (radius.has_value()) {
-        summary += QStringLiteral(" (radius %1 m)").arg(formatNumber(*radius));
-    }
+    summary +=
+        QStringLiteral(" (radius %1 m)").arg(formatNumber(radius.value_or(VoiceCommandParam::defaultOrbitRadiusM)));
 
     if (speed.has_value()) {
         summary += QStringLiteral(" at %1 m/s").arg(formatNumber(*speed));
@@ -130,6 +135,9 @@ QString formatGotoWaypointSummary(const MissionIntent& intent)
     const std::optional<double> speed = finitePositiveParam(intent.parameters, VoiceCommandParam::speed());
 
     QString summary = QStringLiteral("Go to waypoint");
+    if (intent.parameters.contains(VoiceCommandParam::waypointNumber())) {
+        summary += QStringLiteral(" %1").arg(intent.parameters.value(VoiceCommandParam::waypointNumber()).toInt());
+    }
 
     if (altitude.has_value()) {
         summary += QStringLiteral(" at %1 m").arg(formatNumber(*altitude));
@@ -219,6 +227,39 @@ QList<MissionIntent> GoalExpander::expand(const QList<MissionIntent>& rawIntents
         }
     }
 
+    // Track the generated steps that established each projected flight state.
+    // Later goals share the same takeoff until landing or disarming ends that flight.
+    qsizetype arm = -1;
+    qsizetype takeoff = -1;
+    for (qsizetype i = 0; i < expanded.size(); ++i) {
+        auto& step = expanded[i];
+        step.prerequisiteIndex = -1;
+        switch (step.action) {
+            case VoiceCommandAction::Arm:
+                arm = step.generatedPrerequisite ? i : -1;
+                break;
+            case VoiceCommandAction::Takeoff:
+                if (step.generatedPrerequisite) {
+                    step.prerequisiteIndex = arm;
+                    takeoff = i;
+                }
+                break;
+            case VoiceCommandAction::Disarm:
+            case VoiceCommandAction::EmergencyStop:
+                arm = -1;
+                [[fallthrough]];
+            case VoiceCommandAction::Land:
+            case VoiceCommandAction::ReturnToLaunch:
+                takeoff = -1;
+                break;
+            case VoiceCommandAction::GotoWaypoint:
+            case VoiceCommandAction::Orbit:
+                step.prerequisiteIndex = takeoff;
+                break;
+            default:
+                break;
+        }
+    }
     return expanded;
 }
 
@@ -319,7 +360,11 @@ void GoalExpander::_expandAirborneCompositeGoal(const MissionIntent& intent, Veh
         projectedState.isFlying = true;
     }
 
-    outSequence.append(copyWithResolvedSummary(intent));
+    MissionIntent goal = intent;
+    if (goal.action == VoiceCommandAction::Orbit && !goal.parameters.contains(VoiceCommandParam::distance())) {
+        goal.parameters.insert(VoiceCommandParam::distance(), VoiceCommandParam::defaultOrbitRadiusM);
+    }
+    outSequence.append(copyWithResolvedSummary(goal));
 }
 
 void GoalExpander::_applyProjectedStateEffect(const MissionIntent& intent, VehicleStateSnapshot& projectedState)

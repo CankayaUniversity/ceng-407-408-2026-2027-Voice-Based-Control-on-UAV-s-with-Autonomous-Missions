@@ -43,6 +43,16 @@ struct VoiceCommandActionMetadata
 
 namespace VoiceCommandParam {
 
+inline constexpr double defaultOrbitRadiusM = 10.0;
+
+/// PX4 accepts radii from one meter. The upper bound depends on the connected vehicle.
+bool isValidOrbitRadius(double meters);
+
+inline QString waypointNumber()
+{
+    return QStringLiteral("waypointNumber");
+}
+
 inline QString altitude()
 {
     return QStringLiteral("altitude");
@@ -101,12 +111,17 @@ struct MissionIntent
     Q_PROPERTY(QVariantMap parameters MEMBER parameters)
     Q_PROPERTY(int targetVehicleId MEMBER targetVehicleId)
     Q_PROPERTY(QString displaySummary MEMBER displaySummary)
+    Q_PROPERTY(bool generatedPrerequisite MEMBER generatedPrerequisite)
 
 public:
     VoiceCommandAction action = VoiceCommandAction::Hold;
     QVariantMap parameters;
     int targetVehicleId = -1;
     QString displaySummary;
+
+    // Local confirmation metadata, never serialized as command parameters.
+    bool generatedPrerequisite = false;
+    qsizetype prerequisiteIndex = -1;  ///< Earlier generated step needed by this step, if any.
 
     bool operator==(const MissionIntent&) const = default;
 

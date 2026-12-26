@@ -134,6 +134,7 @@ Item {
                             required property var modelData
                             required property int index
 
+                            readonly property bool automatic: modelData.generatedPrerequisite
                             readonly property bool isEnabled: index < confirmDialog._enabledStates.length
                                                               ? confirmDialog._enabledStates[index]
                                                               : true
@@ -223,7 +224,8 @@ Item {
                                     QGCLabel {
                                         id:               statusLabel
                                         anchors.centerIn: parent
-                                        text:             stepCard.isEnabled ? qsTr("Active") : qsTr("Skipped")
+                                        text:             !stepCard.isEnabled ? qsTr("Skipped")
+                                                              : stepCard.automatic ? qsTr("Auto") : qsTr("Active")
                                         font.pointSize:   ScreenTools.smallFontPointSize
                                         color:            stepCard.isEnabled ? qgcPal.buttonHighlight : qgcPal.colorGrey
                                     }
@@ -232,6 +234,7 @@ Item {
 
                             MouseArea {
                                 id:           stepMouse
+                                enabled:      !stepCard.automatic
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape:  Qt.PointingHandCursor

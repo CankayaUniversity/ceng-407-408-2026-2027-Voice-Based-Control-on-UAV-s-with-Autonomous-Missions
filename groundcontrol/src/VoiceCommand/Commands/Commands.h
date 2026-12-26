@@ -5,8 +5,13 @@
 
 #include "VoiceCommandInterface.h"
 
+class QGeoCoordinate;
+
 /// Shared parameter validation and vehicle limit helpers for built-in voice commands.
 namespace CommandHelpers {
+/// Checks the one-based QGC mission item number.
+bool validWaypointNumber(const QVariant& value);
+
 /// Returns true if value converts to a finite number strictly greater than 0 and at most maxValue.
 bool positiveNumberInRange(const QVariant& value, double maxValue);
 
@@ -30,6 +35,11 @@ public:
     /// Validates static intent parameters before execution; overridden by parameterized commands.
     virtual bool hasValidParameters() const { return true; }
 
+    bool checkSequencePreCondition(Vehicle* vehicle, bool, QString* reason = nullptr) const override
+    {
+        return checkAvailable(vehicle, reason);
+    }
+
     /// Returns true if a tracked MAVLink command ACK reported failure after dispatch.
     bool isFailed(Vehicle* vehicle) const override;
 
@@ -49,6 +59,9 @@ protected:
     /// Verifies checkAvailable() plus guided-mode capability and firmware plugin availability.
     bool checkGuided(Vehicle* vehicle, QString* reason) const;
 
+    /// Resolve a mission item or the current position at flight altitude, including guided distance limits.
+    bool resolveGuidedTarget(Vehicle* vehicle, QGeoCoordinate& target, double radius, QString* reason) const;
+
     /// Convenience wrapper around checkAvailable(vehicle, nullptr).
     bool available(Vehicle* vehicle) const;
 
@@ -60,6 +73,9 @@ protected:
 
     /// Records the vehicle to which this command was dispatched.
     void dispatched(Vehicle* vehicle);
+
+    /// Roll back a synchronous dispatch failure before the queue attempts cancellation.
+    void resetDispatch();
 
     /// Pauses an active airborne maneuver via vehicle->pauseVehicle() if supported and still flying.
     void pauseIfFlying(Vehicle* vehicle) const;

@@ -43,7 +43,12 @@ class AckProbeCommand final : public Command
 public:
     AckProbeCommand() : Command(MissionIntent{}) {}
 
+    using Command::acknowledgedBy;
+    using Command::dispatched;
+    using Command::dispatchedTo;
     using Command::guidedChangeAckCommand;
+    using Command::resetDispatch;
+    using Command::watchForAck;
 
     bool checkPreCondition(Vehicle*, QString* = nullptr) const override { return false; }
 
@@ -72,12 +77,19 @@ void VoiceCommandInterfaceTest::_testFactory()
     for (const QString& text :
          {QStringLiteral("arm"), QStringLiteral("disarm"), QStringLiteral("take off"), QStringLiteral("land"),
           QStringLiteral("hold"), QStringLiteral("rtl"), QStringLiteral("change altitude to 10 meters"),
-          QStringLiteral("turn to 90 degrees"), QStringLiteral("move forward 5 meters")}) {
+          QStringLiteral("turn to 90 degrees"), QStringLiteral("move forward 5 meters"),
+          QStringLiteral("go to waypoint 2"), QStringLiteral("orbit"), QStringLiteral("orbit waypoint 2")}) {
         const auto parsed = parser.parse(text);
         QVERIFY2(parsed.success, qPrintable(text));
         QCOMPARE(parsed.intents.size(), 1);
         QVERIFY2(makeVoiceCommand(parsed.intents.first()) != nullptr, qPrintable(text));
     }
+
+    QVERIFY(!makeVoiceCommand(makeIntent(VoiceCommandAction::GotoWaypoint)));
+    QVERIFY(!makeVoiceCommand(makeIntent(VoiceCommandAction::GotoWaypoint, {{VoiceCommandParam::waypointNumber(), 1.5}})));
+    QVERIFY(!makeVoiceCommand(makeIntent(VoiceCommandAction::Orbit, {{VoiceCommandParam::distance(), 0.5}})));
+    QVERIFY(makeVoiceCommand(makeIntent(VoiceCommandAction::Orbit, {{VoiceCommandParam::distance(), 1.0}})));
+    QVERIFY(!makeVoiceCommand(makeIntent(VoiceCommandAction::Orbit, {{VoiceCommandParam::speed(), 5}})));
 
     MissionIntent invalid;
     invalid.action = VoiceCommandAction::Move;
@@ -120,6 +132,28 @@ void VoiceCommandInterfaceTest::_testFactory()
     invalid.parameters[QStringLiteral("distance")] = 5.0;
     invalid.parameters[QStringLiteral("speed")] = maxSpeed + 1.0;
     QVERIFY(!makeVoiceCommand(invalid));
+}
+
+void VoiceCommandInterfaceTest::_testNavigationVehicleSelection()
+{
+    // A missing waypoint or telemetry may fail later checks. Both forms must reach the same check.
+    for (const auto action : {VoiceCommandAction::GotoWaypoint, VoiceCommandAction::Orbit}) {
+        const QVariantMap params{{VoiceCommandParam::waypointNumber(), 2}};
+        auto implicit = makeVoiceCommand(makeIntent(action, params));
+        auto explicitTarget = makeVoiceCommand(makeIntent(action, params, vehicle()->id()));
+        auto other = makeVoiceCommand(makeIntent(action, params, vehicle()->id() + 1));
+        QVERIFY(implicit && explicitTarget && other);
+        QString implicitReason;
+        QString explicitReason;
+        QCOMPARE(implicit->checkSequencePreCondition(vehicle(), true, &implicitReason),
+                 explicitTarget->checkSequencePreCondition(vehicle(), true, &explicitReason));
+        QCOMPARE(implicitReason, explicitReason);
+        QString reason;
+        QVERIFY(!other->checkSequencePreCondition(vehicle(), true, &reason));
+        QCOMPARE(reason, QStringLiteral("Target vehicle does not match active vehicle"));
+        QVERIFY(!implicit->checkSequencePreCondition(nullptr, true, &reason));
+        QCOMPARE(reason, QStringLiteral("Vehicle is not available"));
+    }
 }
 
 void VoiceCommandInterfaceTest::_testFutureActionRegistration()
@@ -194,6 +228,24 @@ void VoiceCommandInterfaceTest::_testGuidedChangeAckSelection()
 
     Vehicle apmVehicle(MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_TYPE_QUADROTOR);
     QCOMPARE(AckProbeCommand::guidedChangeAckCommand(&apmVehicle), MAV_CMD_ENUM_END);
+}
+
+void VoiceCommandInterfaceTest::_testDispatchRollback()
+{
+    AckProbeCommand command;
+    auto* target = vehicle();
+    command.dispatched(target);
+    command.watchForAck(target, MAV_CMD_DO_REPOSITION);
+    QVERIFY(command.dispatchedTo(target));
+    QVERIFY(!command.acknowledgedBy(target));
+
+    command.resetDispatch();
+    QVERIFY(!command.dispatchedTo(target));
+    command.dispatched(target);
+    QVERIFY(command.acknowledgedBy(target));
+    emit target->mavCommandResult(target->id(), target->defaultComponentId(), MAV_CMD_DO_REPOSITION, MAV_RESULT_DENIED,
+                                  Vehicle::MavCmdResultCommandResultOnly);
+    QVERIFY(!command.isFailed(target));
 }
 
 void VoiceCommandInterfaceTest::_testAltitude()
