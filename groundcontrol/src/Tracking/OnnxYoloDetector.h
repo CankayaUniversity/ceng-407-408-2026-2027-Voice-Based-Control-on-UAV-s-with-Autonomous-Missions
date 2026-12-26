@@ -19,6 +19,8 @@ public:
 
     bool isLoaded() const override { return _session.has_value(); }
 
+    bool usesGpu() const override { return _usesGpu; }
+
     QSize inputSize() const override { return _inputSize; }
 
     bool infer(std::span<const float> input, YoloOutputView& output) override;
@@ -38,6 +40,7 @@ private:
     QSize _inputSize;
     int _channelCount = 0;
     int _anchorCount = 0;
+    bool _usesGpu = false;
     std::vector<float> _output;
     QString _errorString;
 };

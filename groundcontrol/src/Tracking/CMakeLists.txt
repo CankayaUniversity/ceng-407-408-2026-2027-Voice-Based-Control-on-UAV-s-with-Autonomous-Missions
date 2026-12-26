@@ -77,4 +77,8 @@ if(QGC_ENABLE_TRACKING_ONNX)
             OnnxYoloDetector.h
     )
     target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE QGC_ENABLE_TRACKING_ONNX=1)
+    if(QGC_ONNXRUNTIME_ENABLE_GPU)
+        # Try the GPU first. Detection continues on the CPU if the GPU or its libraries are missing.
+        target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE QGC_ENABLE_TRACKING_GPU=1)
+    endif()
 endif()

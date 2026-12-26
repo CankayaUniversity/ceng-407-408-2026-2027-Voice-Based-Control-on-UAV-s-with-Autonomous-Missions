@@ -20,6 +20,7 @@ public:
         QString modelPath;
         int classCount = 0;   ///< Number of labels the model output must match
         int threadCount = 4;  ///< CPU threads used by one inference
+        bool useGpu = false;  ///< Run on the GPU. Loading fails if that is not possible.
     };
 
     ObjectDetectorInterface() = default;
@@ -32,6 +33,9 @@ public:
     virtual void unload() = 0;
 
     virtual bool isLoaded() const = 0;
+
+    /// True if the loaded model runs on the GPU.
+    virtual bool usesGpu() const = 0;
 
     /// Image size the loaded model expects, empty if none is loaded.
     virtual QSize inputSize() const = 0;

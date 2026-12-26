@@ -72,6 +72,13 @@ void DetectionUITest::init()
 {
     QmlUITestBase::init();
 
+#ifdef QGC_ENABLE_TRACKING_GPU
+    // Whether the GPU can be used depends on the computer.
+    ignoreLogMessage("Tracking.DetectionWorker", QtWarningMsg,
+                     QRegularExpression(QStringLiteral("switches to the CPU")));
+    ignoreLogMessage("VoiceCommand.OnnxRuntimeHelper", QtWarningMsg, QRegularExpression(QStringLiteral(".*")));
+#endif
+
     // A damaged model with the highest priority makes the result independent of the models on this computer.
     for (const QString& name : {QStringLiteral("broken.onnx"), QStringLiteral("broken.labels.txt")}) {
         QFile file(_modelDirectory.filePath(name));

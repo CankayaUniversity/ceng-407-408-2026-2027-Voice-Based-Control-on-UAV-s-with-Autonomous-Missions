@@ -10,7 +10,20 @@
 #include "VideoManager.h"
 #include "VideoSettings.h"
 
-DetectionController::DetectionController(QObject* parent) : DetectionController(nullptr, DetectionConfig(), parent)
+namespace {
+
+DetectionConfig defaultConfig()
+{
+    DetectionConfig config;
+#ifdef QGC_ENABLE_TRACKING_GPU
+    config.useGpu = true;
+#endif
+    return config;
+}
+
+}  // namespace
+
+DetectionController::DetectionController(QObject* parent) : DetectionController(nullptr, defaultConfig(), parent)
 {
     // Do not keep the model in memory while the video is disabled in the settings.
     const auto stopWithoutVideo = [this]() {

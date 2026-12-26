@@ -61,6 +61,9 @@ struct FakeEngine
     std::atomic<int> loadCount = 0;
     std::atomic<bool> failLoad = false;
     std::atomic<bool> failInference = false;
+    std::atomic<int> gpuLoadCount = 0;
+    std::atomic<bool> failGpuLoad = false;
+    std::atomic<bool> failGpuInference = false;
     std::atomic<QThread*> thread = nullptr;
     Gate loadGate;
     Gate inferenceGate;
@@ -104,18 +107,24 @@ public:
 
     ~FakeDetector() override { --_engine.liveCount; }
 
-    bool load(const Config&) override
+    bool load(const Config& config) override
     {
         ++_engine.loadCount;
+        if (config.useGpu) {
+            ++_engine.gpuLoadCount;
+        }
         _engine.thread = QThread::currentThread();
         _engine.loadGate.pass();
-        _loaded = !_engine.failLoad;
+        _loaded = !_engine.failLoad && !(config.useGpu && _engine.failGpuLoad);
+        _usesGpu = _loaded && config.useGpu;
         return _loaded;
     }
 
     void unload() override { _loaded = false; }
 
     bool isLoaded() const override { return _loaded; }
+
+    bool usesGpu() const override { return _usesGpu; }
 
     QSize inputSize() const override { return QSize(8, 8); }
 
@@ -124,7 +133,7 @@ public:
         const float brightness = input[input.size() / 2];
         _engine.addInference(qRound(brightness * 255.0f));
         _engine.inferenceGate.pass();
-        if (_engine.failInference) {
+        if (_engine.failInference || (_usesGpu && _engine.failGpuInference)) {
             return false;
         }
         _output = {4.0f, 4.0f, 4.0f, 4.0f, brightness};
@@ -137,6 +146,7 @@ public:
 private:
     FakeEngine& _engine;
     bool _loaded = false;
+    bool _usesGpu = false;
     std::array<float, 5> _output = {};
 };
 
@@ -163,6 +173,7 @@ public:
         }
         config.modelDirectories = {modelDirectory.path()};
         config.maxDetectionsPerSecond = kUnlimitedRate;
+        config.maxDetectionsPerSecondOnGpu = kUnlimitedRate;
         config.videoTimeoutMs = TestTimeout::longMs();
         // Report every detection unchanged, so that it reveals its frame.
         config.tracking.confirmationHits = 1;
@@ -249,7 +260,34 @@ qsizetype logCount(const char* category, const QString& text)
                          [&text](const LogEntry& entry) { return entry.message.contains(text); });
 }
 
+/// Enables all messages of the worker. A category filter also works when QT_LOGGING_RULES disables debug messages,
+/// unlike setFilterRules().
+class DebugLogEnabler
+{
+    Q_DISABLE_COPY_MOVE(DebugLogEnabler)
+
+public:
+    DebugLogEnabler()
+    {
+        // The new filter is called while it is being installed, so the previous one has to be known before.
+        _previousFilter = QLoggingCategory::installFilter(nullptr);
+        (void) QLoggingCategory::installFilter([](QLoggingCategory* category) {
+            _previousFilter(category);
+            if (qstrcmp(category->categoryName(), kWorkerCategory) == 0) {
+                category->setEnabled(QtDebugMsg, true);
+                category->setEnabled(QtInfoMsg, true);
+            }
+        });
+    }
+
+    ~DebugLogEnabler() { (void) QLoggingCategory::installFilter(_previousFilter); }
+
+private:
+    static inline QLoggingCategory::CategoryFilter _previousFilter = nullptr;
+};
+
 const QRegularExpression kStoppedMessage(QStringLiteral("Object detection stopped:"));
+const QRegularExpression kSwitchedToCpuMessage(QStringLiteral("switches to the CPU"));
 
 }  // namespace
 
@@ -570,6 +608,175 @@ void DetectionServiceTest::_testInferenceFailure()
     QTRY_COMPARE_WITH_TIMEOUT(fixture.reportedFrames(), QList({110, 0, 180}), TestTimeout::mediumMs());
 }
 
+void DetectionServiceTest::_testGpuLoadFailure()
+{
+    Fixture fixture;
+    fixture.config.useGpu = true;
+    fixture.engine.failGpuLoad = true;
+    fixture.engine.loadGate.close();
+    expectLogMessage(kWorkerCategory, QtWarningMsg, kSwitchedToCpuMessage);
+
+    // The GPU is tried on the worker thread while the state is Loading.
+    fixture.service->start(fixture.config);
+    QTRY_VERIFY_WITH_TIMEOUT(fixture.engine.loadGate.isHolding(), TestTimeout::mediumMs());
+    QCOMPARE(fixture.service->state(), State::Loading);
+    QVERIFY(fixture.engine.thread.load() != QThread::currentThread());
+    fixture.engine.loadGate.open();
+    QTRY_COMPARE_WITH_TIMEOUT(fixture.service->state(), State::Running, TestTimeout::mediumMs());
+    verifyExpectedLogMessage();
+    QCOMPARE(fixture.states->size(), 2);
+    QCOMPARE(fixture.engine.loadCount.load(), 2);
+    QCOMPARE(fixture.engine.gpuLoadCount.load(), 1);
+
+    fixture.service->submitFrame(numberedFrame(110));
+    QTRY_COMPARE_WITH_TIMEOUT(fixture.updates->size(), 1, TestTimeout::mediumMs());
+    QCOMPARE(fixture.reportedFrames(), QList({110}));
+
+    // Switching it on again tries the GPU again.
+    fixture.service->stop();
+    fixture.engine.failGpuLoad = false;
+    QVERIFY(fixture.startAndWait());
+    QCOMPARE(fixture.engine.gpuLoadCount.load(), 2);
+    QCOMPARE(fixture.engine.loadCount.load(), 3);
+}
+
+void DetectionServiceTest::_testGpuInferenceFailure()
+{
+    Fixture fixture;
+    fixture.config.useGpu = true;
+    QVERIFY(fixture.startAndWait());
+    fixture.service->submitFrame(numberedFrame(110));
+    QTRY_COMPARE_WITH_TIMEOUT(fixture.updates->size(), 1, TestTimeout::mediumMs());
+    const int objectId = fixture.lastObjects().first().id;
+
+    fixture.engine.failGpuInference = true;
+    expectLogMessage(kWorkerCategory, QtWarningMsg, kSwitchedToCpuMessage);
+    for (int number = 120; number < 125; ++number) {
+        fixture.service->submitFrame(numberedFrame(number));
+        fixture.settle();
+    }
+    verifyExpectedLogMessage();
+
+    // The frame that failed is analyzed again, nothing is lost, and the switch happens only once.
+    QCOMPARE(fixture.engine.frameNumbers(), QList({110, 120, 120, 121, 122, 123, 124}));
+    QCOMPARE(fixture.reportedFrames(), QList({110, 120, 121, 122, 123, 124}));
+    QCOMPARE(fixture.lastObjects().first().id, objectId);
+    QCOMPARE(fixture.service->state(), State::Running);
+    QCOMPARE(fixture.states->size(), 2);
+    QCOMPARE(fixture.engine.loadCount.load(), 2);
+    QCOMPARE(fixture.engine.gpuLoadCount.load(), 1);
+}
+
+void DetectionServiceTest::_testGpuAndCpuFailure_data()
+{
+    QTest::addColumn<bool>("failLoad");
+    QTest::addColumn<DetectionError>("error");
+    QTest::addColumn<int>("inferenceCount");
+
+    QTest::newRow("load") << true << DetectionError::InvalidModel << 0;
+    QTest::newRow("inference") << false << DetectionError::InferenceFailed << 2;
+}
+
+void DetectionServiceTest::_testGpuAndCpuFailure()
+{
+    QFETCH(bool, failLoad);
+    QFETCH(DetectionError, error);
+    QFETCH(int, inferenceCount);
+
+    Fixture fixture;
+    fixture.config.useGpu = true;
+    fixture.engine.failLoad = failLoad;
+    fixture.engine.failInference = !failLoad;
+    ignoreLogMessage(kWorkerCategory, QtWarningMsg, kSwitchedToCpuMessage);  // Counted below instead
+    ignoreLogMessage(kServiceCategory, QtWarningMsg, kStoppedMessage);
+    fixture.service->start(fixture.config);
+    if (!failLoad) {
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.service->state(), State::Running, TestTimeout::mediumMs());
+    }
+    for (int number = 110; number < 120; ++number) {
+        fixture.service->submitFrame(numberedFrame(number));
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.engine.thread.load(), TestTimeout::mediumMs());
+        fixture.settle();
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(fixture.service->state(), State::Error, TestTimeout::mediumMs());
+    QCOMPARE(fixture.service->error(), error);
+    QCOMPARE(fixture.engine.loadCount.load(), 2);
+    QCOMPARE(fixture.engine.gpuLoadCount.load(), 1);
+    QCOMPARE(fixture.engine.inferenceCount(), inferenceCount);
+    QCOMPARE(logCount(kWorkerCategory, QStringLiteral("switches to the CPU")), 1);
+    QCOMPARE(logCount(kServiceCategory, QStringLiteral("Object detection stopped")), 1);
+}
+
+void DetectionServiceTest::_testGpuRateLimit()
+{
+    QCOMPARE(DetectionConfig().maxDetectionsPerSecondOnGpu, 20);
+    constexpr double kGpuInterval = 40.0;
+    constexpr double kCpuInterval = 200.0;
+
+    Fixture fixture;
+    fixture.config.useGpu = true;
+    fixture.config.maxDetectionsPerSecond = qRound(1000.0 / kCpuInterval);
+    fixture.config.maxDetectionsPerSecondOnGpu = qRound(1000.0 / kGpuInterval);
+    QVERIFY(fixture.startAndWait());
+
+    int submittedCount = 0;
+    QTimer video;
+    (void) connect(&video, &QTimer::timeout, this, [&]() {
+        fixture.service->submitFrame(numberedFrame(110 + submittedCount % 100));
+        ++submittedCount;
+    });
+    video.start(4);
+    QTRY_COMPARE_GE_WITH_TIMEOUT(fixture.engine.inferenceCount(), 6, TestTimeout::mediumMs());
+    const double gpuSpan = fixture.engine.inferenceSpanMs();
+    const int gpuIntervalCount = fixture.engine.inferenceCount() - 1;
+    // Half an interval of tolerance covers the time between the start of a detection and its inference.
+    QCOMPARE_GE(gpuSpan, (gpuIntervalCount - 0.5) * kGpuInterval);
+    QCOMPARE_LT(gpuSpan, gpuIntervalCount * kCpuInterval);
+
+    // The lower limit applies as soon as the CPU takes over.
+    ignoreLogMessage(kWorkerCategory, QtWarningMsg, kSwitchedToCpuMessage);
+    fixture.engine.failGpuInference = true;
+    QTRY_COMPARE_WITH_TIMEOUT(fixture.engine.loadCount.load(), 2, TestTimeout::mediumMs());
+    fixture.settle();
+    const int firstCpuInference = fixture.engine.inferenceCount();
+    QElapsedTimer cpuTime;
+    cpuTime.start();
+    QTRY_COMPARE_GE_WITH_TIMEOUT(fixture.engine.inferenceCount(), firstCpuInference + 4, TestTimeout::mediumMs());
+    QCOMPARE_GE(cpuTime.elapsed(), qRound(3 * kCpuInterval));
+}
+
+void DetectionServiceTest::_testLogsProcessor_data()
+{
+    QTest::addColumn<bool>("useGpu");
+    QTest::addColumn<bool>("failGpuLoad");
+    QTest::addColumn<QString>("message");
+
+    const QString cpu = QStringLiteral("runs on the CPU with up to 10 detections per second");
+    QTest::newRow("cpu") << false << false << cpu;
+    QTest::newRow("gpu") << true << false << QStringLiteral("runs on the GPU with up to 20 detections per second");
+    QTest::newRow("cpu-instead-of-gpu") << true << true << cpu;
+}
+
+void DetectionServiceTest::_testLogsProcessor()
+{
+    QFETCH(bool, useGpu);
+    QFETCH(bool, failGpuLoad);
+    QFETCH(QString, message);
+
+    const DebugLogEnabler debugLog;
+    Fixture fixture;
+    fixture.config.useGpu = useGpu;
+    fixture.config.maxDetectionsPerSecond = DetectionConfig().maxDetectionsPerSecond;
+    fixture.config.maxDetectionsPerSecondOnGpu = DetectionConfig().maxDetectionsPerSecondOnGpu;
+    fixture.engine.failGpuLoad = failGpuLoad;
+    ignoreLogMessage(kWorkerCategory, QtWarningMsg, kSwitchedToCpuMessage);  // Counted below instead
+    ignoreLogMessage(kWorkerCategory, QtInfoMsg, QRegularExpression(QStringLiteral("runs on the")));
+    QVERIFY(fixture.startAndWait());
+    QCOMPARE(logCount(kWorkerCategory, QStringLiteral("runs on the")), 1);
+    QCOMPARE(logCount(kWorkerCategory, message), 1);
+    QCOMPARE(logCount(kWorkerCategory, QStringLiteral("switches to the CPU")), failGpuLoad ? 1 : 0);
+}
+
 void DetectionServiceTest::_testFailureAfterVideoStopped()
 {
     // The video timeout makes the running inference obsolete, but its failure must still be noticed.
@@ -679,18 +886,7 @@ void DetectionServiceTest::_testTimingStats()
 
 void DetectionServiceTest::_testTimingSummaryIsPeriodic()
 {
-    // A category filter also works when QT_LOGGING_RULES disables debug messages, unlike setFilterRules().
-    // The new filter is called while it is being installed, so the previous one has to be known before.
-    static QLoggingCategory::CategoryFilter previousFilter = nullptr;
-    previousFilter = QLoggingCategory::installFilter(nullptr);
-    (void) QLoggingCategory::installFilter([](QLoggingCategory* category) {
-        previousFilter(category);
-        if (qstrcmp(category->categoryName(), kWorkerCategory) == 0) {
-            category->setEnabled(QtDebugMsg, true);
-        }
-    });
-    const auto restoreFilter = qScopeGuard([]() { (void) QLoggingCategory::installFilter(previousFilter); });
-
+    const DebugLogEnabler debugLog;
     Fixture fixture;
     fixture.config.timingSummaryIntervalMs = 100;
     QElapsedTimer timer;
@@ -698,6 +894,7 @@ void DetectionServiceTest::_testTimingSummaryIsPeriodic()
     QVERIFY(fixture.startAndWait());
     const QString text = QStringLiteral("Detection timing:");
     ignoreLogMessage(kWorkerCategory, QtDebugMsg, QRegularExpression(text));  // Counted below instead
+    ignoreLogMessage(kWorkerCategory, QtInfoMsg, QRegularExpression(QStringLiteral("runs on the CPU")));
     while (logCount(kWorkerCategory, text) < 2 && timer.elapsed() < TestTimeout::mediumMs()) {
         fixture.service->submitFrame(numberedFrame(110));
         fixture.settle();

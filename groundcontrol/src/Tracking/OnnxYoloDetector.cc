@@ -53,7 +53,12 @@ bool OnnxYoloDetector::load(const Config& config)
         if (!_environment) {
             _environment.emplace(ORT_LOGGING_LEVEL_WARNING, "QgcTracking");
         }
-        Ort::SessionOptions options = OnnxRuntimeHelper::createSessionOptions(config.threadCount);
+        QString provider;
+        Ort::SessionOptions options =
+            OnnxRuntimeHelper::createSessionOptions(config.threadCount, config.useGpu, &provider);
+        if (config.useGpu && provider == QStringLiteral("CPUExecutionProvider")) {
+            return _fail(QStringLiteral("ONNX Runtime cannot use a GPU"));
+        }
         // By default idle threads keep spinning after a run. Detection pauses between frames, so that would burn CPU
         // time that video decoding and speech recognition need.
         options.AddConfigEntry(kOrtSessionOptionsConfigForceSpinningStop, "1");
@@ -64,18 +69,20 @@ bool OnnxYoloDetector::load(const Config& config)
         }
 
         // The first run allocates internal buffers. Doing it here keeps the first live frame fast and rejects models
-        // that load but cannot run.
+        // that load but cannot run. On a GPU it also prepares the GPU code and finds missing GPU libraries.
         _output.resize(static_cast<size_t>(_channelCount) * static_cast<size_t>(_anchorCount));
         const std::vector<float> blankImage(static_cast<size_t>(kColorChannelCount) * _inputSize.width() *
                                             _inputSize.height());
         _run(blankImage);
+        _usesGpu = config.useGpu;
     } catch (const std::exception& exception) {
         return _fail(
             QStringLiteral("Cannot load model %1: %2").arg(config.modelPath, QString::fromUtf8(exception.what())));
     }
 
     qCDebug(OnnxYoloDetectorLog) << "Loaded" << config.modelPath << "input" << _inputSize << "classes"
-                                 << config.classCount << "anchors" << _anchorCount << "threads" << config.threadCount;
+                                 << config.classCount << "anchors" << _anchorCount << "threads" << config.threadCount
+                                 << "GPU" << _usesGpu;
     return true;
 }
 
@@ -87,6 +94,7 @@ void OnnxYoloDetector::unload()
     _inputSize = QSize();
     _channelCount = 0;
     _anchorCount = 0;
+    _usesGpu = false;
     _output = std::vector<float>();
 }
 

@@ -58,7 +58,8 @@ void DetectionWorker::start(const DetectionConfig& config, quint64 generation)
               errorString);
         return;
     }
-    if (!_detector->load({model.modelPath, static_cast<int>(model.labels.size()), config.threadCount})) {
+    _modelConfig = {model.modelPath, static_cast<int>(model.labels.size()), config.threadCount, config.useGpu};
+    if (!_loadModel()) {
         _fail(generation, DetectionError::InvalidModel, _detector->errorString());
         return;
     }
@@ -91,7 +92,7 @@ void DetectionWorker::_processLatestFrame()
         return;
     }
     if (_lastDetectionStart.isValid()) {
-        const qint64 minimumInterval = Q_INT64_C(1000000000) / std::max(_config.maxDetectionsPerSecond, 1);
+        const qint64 minimumInterval = Q_INT64_C(1000000000) / std::max(_maxDetectionsPerSecond(), 1);
         const qint64 remaining = minimumInterval - _lastDetectionStart.nsecsElapsed();
         if (remaining > 0) {
             // The frame stays in the mailbox, so the detection uses whichever frame is the latest by then.
@@ -122,7 +123,7 @@ void DetectionWorker::_processLatestFrame()
 
     stageTimer.start();
     YoloOutputView output;
-    if (!_detector->infer(_preprocessor->tensor(), output)) {
+    if (!_infer(output)) {
         _fail(generation, DetectionError::InferenceFailed, _detector->errorString());
         return;
     }
@@ -139,6 +140,38 @@ void DetectionWorker::_processLatestFrame()
 
     emit objectsUpdated(generation, objects);
     _logTimingSummary();
+}
+
+bool DetectionWorker::_loadModel()
+{
+    if (!_detector->load(_modelConfig)) {
+        return _modelConfig.useGpu && _switchToCpu();
+    }
+    qCInfo(DetectionWorkerLog).noquote() << "Object detection runs on the" << (_detector->usesGpu() ? "GPU" : "CPU")
+                                         << "with up to" << _maxDetectionsPerSecond() << "detections per second";
+    return true;
+}
+
+bool DetectionWorker::_infer(YoloOutputView& output)
+{
+    if (_detector->infer(_preprocessor->tensor(), output)) {
+        return true;
+    }
+    return _detector->usesGpu() && _switchToCpu() && _detector->infer(_preprocessor->tensor(), output);
+}
+
+bool DetectionWorker::_switchToCpu()
+{
+    qCWarning(DetectionWorkerLog).noquote()
+        << "Object detection cannot use the GPU and switches to the CPU:" << _detector->errorString();
+    _modelConfig.useGpu = false;
+    _timingStats.reset();  // Do not mix the times of both processors
+    return _loadModel();
+}
+
+int DetectionWorker::_maxDetectionsPerSecond() const
+{
+    return _detector->usesGpu() ? _config.maxDetectionsPerSecondOnGpu : _config.maxDetectionsPerSecond;
 }
 
 void DetectionWorker::_fail(quint64 generation, DetectionError error, const QString& errorString)

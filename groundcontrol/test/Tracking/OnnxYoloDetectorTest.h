@@ -16,5 +16,6 @@ private slots:
     void _testUnsupportedModel();
     void _testClassCountMismatch();
     void _testFailedLoadReplacesModel();
+    void _testGpu();
     void _testRealModel();
 };

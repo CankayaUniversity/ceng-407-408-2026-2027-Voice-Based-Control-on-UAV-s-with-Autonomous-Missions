@@ -7,6 +7,8 @@ class DetectionServiceTest : public UnitTest
     Q_OBJECT
 
 private slots:
+    void _testLogsProcessor_data();
+    void _testLogsProcessor();
     void _testDetectsObjects();
     void _testStartAndStop();
     void _testRapidToggling();
@@ -23,6 +25,11 @@ private slots:
     void _testStartFailure_data();
     void _testStartFailure();
     void _testInferenceFailure();
+    void _testGpuLoadFailure();
+    void _testGpuInferenceFailure();
+    void _testGpuAndCpuFailure_data();
+    void _testGpuAndCpuFailure();
+    void _testGpuRateLimit();
     void _testFailureAfterVideoStopped();
     void _testUnreadableFrame();
     void _testShutdown_data();

@@ -173,6 +173,23 @@ void OnnxYoloDetectorTest::_testFailedLoadReplacesModel()
     QVERIFY(detector.errorString().isEmpty());
 }
 
+void OnnxYoloDetectorTest::_testGpu()
+{
+    const ModelFile file(validModel());
+    OnnxYoloDetector detector;
+    // Whether a GPU can be used depends on the build and on the computer.
+    ignoreLogMessage("VoiceCommand.OnnxRuntimeHelper", QtWarningMsg, QRegularExpression(QStringLiteral(".*")));
+    const bool loaded = detector.load({file.path(), 2, 1, true});
+    QCOMPARE(detector.isLoaded(), loaded);
+    QCOMPARE(detector.usesGpu(), loaded);
+    QCOMPARE(detector.errorString().isEmpty(), loaded);
+
+    QVERIFY2(detector.load({file.path(), 2, 1, false}), qPrintable(detector.errorString()));
+    QVERIFY(!detector.usesGpu());
+    YoloOutputView output;
+    QVERIFY(detector.infer(std::vector<float>(3 * 4 * 8), output));
+}
+
 void OnnxYoloDetectorTest::_testRealModel()
 {
     TrackingModel model;

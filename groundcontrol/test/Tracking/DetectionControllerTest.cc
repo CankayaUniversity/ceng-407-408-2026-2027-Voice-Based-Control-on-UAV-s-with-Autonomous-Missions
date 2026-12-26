@@ -28,6 +28,8 @@ public:
 
     bool isLoaded() const override { return true; }
 
+    bool usesGpu() const override { return false; }
+
     QSize inputSize() const override { return QSize(8, 8); }
 
     bool infer(std::span<const float>, YoloOutputView& output) override
