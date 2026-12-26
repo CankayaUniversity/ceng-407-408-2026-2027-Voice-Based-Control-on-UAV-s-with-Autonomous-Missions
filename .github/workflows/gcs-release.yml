@@ -421,9 +421,10 @@ jobs:
           cmake --build build --parallel "$(sysctl -n hw.ncpu)"
 
       - name: Create macOS DMG
+        working-directory: build
         run: |
-          cmake --install build --config Release
-          ls -lh build/*.dmg
+          cmake --install . --config Release
+          ls -lh *.dmg
 
       - name: Verify macOS DMG
         run: |
