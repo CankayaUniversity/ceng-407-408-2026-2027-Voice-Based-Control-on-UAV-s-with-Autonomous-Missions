@@ -23,6 +23,8 @@ private slots:
     void _testFastMovement_data();
     void _testFastMovement();
     void _testSuddenTurn();
+    void _testSmoothTurn_data();
+    void _testSmoothTurn();
     void _testMovingCamera();
     void _testUncertainDetections();
     void _testClassChange();

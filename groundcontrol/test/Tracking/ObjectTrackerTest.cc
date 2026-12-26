@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <numbers>
 
 #include "ObjectTracker.h"
 
@@ -375,6 +376,55 @@ void ObjectTrackerTest::_testSuddenTurn()
         (void) video.show({detection(kPerson, x, 0.5, 0.8f, kWidth, 0.2)}, 100);
     }
     QCOMPARE(ids(video.objects), QList({1}));
+}
+
+void ObjectTrackerTest::_testSmoothTurn_data()
+{
+    QTest::addColumn<int>("intervalMs");
+    QTest::addColumn<double>("amplitude");
+    QTest::addColumn<double>("noise");
+    QTest::newRow("10-fps") << 100 << 0.3 << 0.05;
+    QTest::newRow("20-fps") << 50 << 0.38 << 0.1;
+}
+
+void ObjectTrackerTest::_testSmoothTurn()
+{
+    QFETCH(int, intervalMs);
+    QFETCH(double, amplitude);
+    QFETCH(double, noise);  // Detected boxes are never exact.
+
+    // The camera swings quickly while small people stand next to each other. If the predicted speed changes too slowly,
+    // the prediction overshoots at every turn and the neighbors take each other's number.
+    struct Person
+    {
+        double offset;
+        double width;
+    };
+
+    constexpr Person kPeople[] = {{-0.06, 0.038}, {-0.02, 0.031}, {0.09, 0.028}};
+    constexpr double kSwingSeconds = 4.0;
+
+    Video video;
+    while (video.seconds() < 6 * kSwingSeconds) {
+        const double time = video.seconds() + intervalMs / 1000.0;
+        const double shift = 0.5 - amplitude * std::cos(2.0 * std::numbers::pi * time / kSwingSeconds);
+        QList<Detection> detections;
+        for (const Person& person : kPeople) {
+            const double phase = 100.0 * person.offset;
+            const double width = person.width * (1.0 + noise * std::sin(37.0 * time + phase));
+            const double error = 0.3 * noise * person.width * std::sin(53.0 * time + phase);
+            detections.append(detection(kPerson, shift + person.offset + error, 0.5, 0.8f, width, 0.2));
+        }
+        (void) video.show(detections, intervalMs);
+        if (video.objects.isEmpty()) {
+            continue;  // Not confirmed yet
+        }
+        QCOMPARE(ids(video.objects), QList({1, 2, 3}));
+        for (qsizetype i = 0; i < detections.size(); ++i) {
+            QCOMPARE(video.objects[i].rect, detections[i].rect);
+        }
+    }
+    QCOMPARE(video.objects.size(), 3);
 }
 
 void ObjectTrackerTest::_testMovingCamera()

@@ -7,7 +7,11 @@ namespace {
 // All values are relative to the size of the box: a near object moves faster across the picture than a far one.
 constexpr double kMeasurementDeviation = 0.05;
 constexpr double kInitialSpeedDeviation = 5.0;  ///< Box sizes per second; the speed of a new object is unknown
-constexpr double kSpeedChange = 1.0;            ///< Expected change of the speed within one second
+
+/// Expected change of the speed within one second. With lower values the prediction overshoots when the camera turns,
+/// and small neighbors take each other's number. With higher values it follows the shrinking box of a partly hidden
+/// object, and people who cross each other take each other's number.
+constexpr double kSpeedChange = 2.0;
 
 /// Time in which the predicted speed drops to 37 %. Stops the prediction from running away while an object is lost.
 constexpr double kSpeedDecaySeconds = 3.0;
