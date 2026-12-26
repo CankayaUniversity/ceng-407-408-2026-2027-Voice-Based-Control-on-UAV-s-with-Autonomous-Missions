@@ -12,6 +12,10 @@ target_sources(${CMAKE_PROJECT_NAME}
         DetectionListModelTest.h
         DetectionServiceTest.cc
         DetectionServiceTest.h
+        FollowControlLawTest.cc
+        FollowControlLawTest.h
+        FollowSimulation.cc
+        FollowSimulation.h
         FramePreprocessorTest.cc
         FramePreprocessorTest.h
         LatestFrameMailboxTest.cc
@@ -40,6 +44,7 @@ add_qgc_test(BoxMotionFilterTest LABELS Unit Utilities)
 add_qgc_test(DetectionControllerTest LABELS Unit Utilities)
 add_qgc_test(DetectionListModelTest LABELS Unit Utilities)
 add_qgc_test(DetectionServiceTest LABELS Unit Utilities)
+add_qgc_test(FollowControlLawTest LABELS Unit Utilities)
 add_qgc_test(FramePreprocessorTest LABELS Unit Utilities)
 add_qgc_test(LatestFrameMailboxTest LABELS Unit Utilities)
 add_qgc_test(LetterboxTransformTest LABELS Unit Utilities)

@@ -1,7 +1,7 @@
 # ============================================================================
 # Tracking Module
 # Object detection and numbering on live video (worker thread, frame hand-off, preprocessing, YOLO output decoding,
-# tracking, selection)
+# tracking, selection, control law for following)
 # ============================================================================
 
 target_sources(${CMAKE_PROJECT_NAME}
@@ -18,6 +18,9 @@ target_sources(${CMAKE_PROJECT_NAME}
         DetectionTimingStats.h
         DetectionWorker.cc
         DetectionWorker.h
+        FollowControlLaw.cc
+        FollowControlLaw.h
+        FollowParameters.h
         FramePreprocessor.cc
         FramePreprocessor.h
         LatestFrameMailbox.cc
