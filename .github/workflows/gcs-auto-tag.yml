@@ -1,0 +1,70 @@
+name: GCS Auto-Version & Release
+
+on:
+  push:
+    branches:
+      - 'gcs/master'
+    paths:
+      - 'groundcontrol/**'
+      - '.github/workflows/gcs-release.yml'
+      - '.github/workflows/gcs-auto-tag.yml'
+      - '.github/scripts/compute_next_gcs_version.py'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  compute-and-tag:
+    name: Compute SemVer & Push Tag
+    runs-on: ubuntu-24.04
+    outputs:
+      should_tag: ${{ steps.version.outputs.should_tag }}
+      next_tag: ${{ steps.version.outputs.next_tag }}
+
+    steps:
+      - name: Checkout gcs/master with tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify GCS source tree
+        id: guard
+        run: |
+          if [[ -f "groundcontrol/CMakeLists.txt" ]]; then
+            echo "has_gcs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_gcs=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::groundcontrol/CMakeLists.txt not found; skipping auto-version."
+          fi
+
+      - name: Compute next SemVer tag
+        id: version
+        if: steps.guard.outputs.has_gcs == 'true'
+        run: |
+          python3 .github/scripts/compute_next_gcs_version.py --github-output "$GITHUB_OUTPUT"
+
+      - name: Create and push SemVer tag
+        if: steps.guard.outputs.has_gcs == 'true' && steps.version.outputs.should_tag == 'true'
+        env:
+          NEXT_TAG: ${{ steps.version.outputs.next_tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${NEXT_TAG}" -m "Release ${NEXT_TAG}"
+          git push origin "${NEXT_TAG}"
+          echo "Created and pushed tag ${NEXT_TAG}"
+
+  release:
+    name: Build & Publish GCS Release
+    needs: compute-and-tag
+    if: needs.compute-and-tag.outputs.should_tag == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/gcs-release.yml
+    with:
+      tag_name: ${{ needs.compute-and-tag.outputs.next_tag }}
+    secrets: inherit

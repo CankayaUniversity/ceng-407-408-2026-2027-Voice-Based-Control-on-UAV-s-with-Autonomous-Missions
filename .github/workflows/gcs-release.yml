@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'gcs/v*'
+  workflow_call:
+    inputs:
+      tag_name:
+        description: 'Release tag name created by caller workflow (e.g. gcs/v1.1.0)'
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       tag_name:
@@ -13,7 +19,7 @@ on:
         type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ inputs.tag_name || github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -40,14 +46,17 @@ jobs:
       - name: Check for GCS source tree
         id: check
         run: |
-          TAG_NAME="${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}"
+          TAG_NAME="${{ inputs.tag_name || github.ref_name }}"
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -z "${{ inputs.tag_name }}" ]]; then
+            TAG_NAME=""
+          fi
           echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           if [[ -f "groundcontrol/CMakeLists.txt" ]]; then
             echo "has_gcs=true" >> "$GITHUB_OUTPUT"
-            echo "Verified GCS source at groundcontrol/CMakeLists.txt for ${TAG_NAME}."
+            echo "Verified GCS source at groundcontrol/CMakeLists.txt for ${TAG_NAME:-dry-run}."
           else
             echo "has_gcs=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Ref '${TAG_NAME}' does not contain groundcontrol/CMakeLists.txt; skipping GCS release."
+            echo "::notice::Ref '${TAG_NAME:-${GITHUB_REF_NAME}}' does not contain groundcontrol/CMakeLists.txt; skipping GCS release."
           fi
 
   build-linux:
@@ -61,6 +70,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ needs.verify-gcs.outputs.tag_name || github.ref }}
           fetch-depth: 0
 
       - name: Configure Git for submodule checkout
@@ -197,6 +207,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ needs.verify-gcs.outputs.tag_name || github.ref }}
           fetch-depth: 0
 
       - name: Configure Git for submodule checkout
@@ -319,6 +330,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ needs.verify-gcs.outputs.tag_name || github.ref }}
           fetch-depth: 0
 
       - name: Configure Git for submodule checkout
