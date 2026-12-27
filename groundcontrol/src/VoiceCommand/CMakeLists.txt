@@ -27,6 +27,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         Commands/ReturnToLaunchCommand.h
         Commands/TakeoffCommand.cc
         Commands/TakeoffCommand.h
+        Commands/TrackingCommands.cc
+        Commands/TrackingCommands.h
         Commands/VoiceCommandFactory.cc
         Commands/VoiceCommandFactory.h
         Commands/VoiceCommandInterface.cc
@@ -46,6 +48,10 @@ target_sources(${CMAKE_PROJECT_NAME}
         NLU/NluService.h
         NLU/NluWorker.cc
         NLU/NluWorker.h
+        NLU/SpokenNumbers.cc
+        NLU/SpokenNumbers.h
+        NLU/TrackingCommandMatcher.cc
+        NLU/TrackingCommandMatcher.h
         ConfirmationQueue.cc
         ConfirmationQueue.h
         Execution/VoiceCommandExecutor.cc

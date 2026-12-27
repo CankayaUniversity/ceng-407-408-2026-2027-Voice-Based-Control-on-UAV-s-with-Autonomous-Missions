@@ -7,6 +7,7 @@
 #include <QtCore/QStringList>
 #include <QtMultimedia/QAudioFormat>
 #include <QtQmlIntegration/QtQmlIntegration>
+#include <optional>
 
 #include "ConfirmationQueue.h"
 #include "NLU/IntentParserInterface.h"
@@ -78,6 +79,8 @@ public:
     Q_PROPERTY(QVariantList pendingIntentEnabled READ pendingIntentEnabledVariant NOTIFY pendingIntentsChanged)
     Q_PROPERTY(int activePendingIntentCount READ activePendingIntentCount NOTIFY pendingIntentsChanged)
     Q_PROPERTY(QString pendingTranscript READ pendingTranscript NOTIFY pendingIntentsChanged)
+    /// An active pending step lets the vehicle follow an object. The operator must see the warnings for that.
+    Q_PROPERTY(bool pendingStartsTracking READ pendingStartsTracking NOTIFY pendingIntentsChanged)
     Q_PROPERTY(bool hasPendingConfirmation READ hasPendingConfirmation NOTIFY pendingIntentsChanged)
     Q_PROPERTY(QVariantList executionSteps READ executionStepsVariant NOTIFY executionStepsChanged)
     Q_PROPERTY(bool hasExecutionSteps READ hasExecutionSteps NOTIFY executionStepsChanged)
@@ -183,6 +186,11 @@ public:
         return _sessionState == SessionState::Confirming && !_confirmationQueue->isEmpty();
     }
 
+    bool pendingStartsTracking() const;
+
+    /// Action of the step that is executed now or next, or nothing if no approved command is executing.
+    std::optional<VoiceCommandAction> executingAction() const;
+
     /// Toggles whether the pending command step at index is included when approved.
     Q_INVOKABLE void togglePendingIntent(int index);
 
@@ -246,6 +254,10 @@ signals:
     /// Emitted when the operator explicitly approves the pending command sequence for execution.
     void commandApproved(const QList<MissionIntent>& intents);
 
+    /// Emitted before an approved command sends anything to the vehicle: on approval of a sequence that contains such
+    /// a step, and again before each of these steps. Not emitted for object detection and tracking.
+    void vehicleCommandStarting();
+
     /// Emitted when the operator explicitly rejects the pending command sequence.
     void commandRejected();
 
@@ -266,6 +278,7 @@ private slots:
     void _onIntentParsingFinished(const IntentParseResult& result);
 
 private:
+    void _onStepStarted(int index);
     void _setSessionState(SessionState newState);
     VehicleStateSnapshot _vehicleStateSnapshot() const;
     void _startSequentialPrewarm();
@@ -283,6 +296,9 @@ private:
     ConfirmationQueue* _confirmationQueue = nullptr;
     VoiceCommandExecutor* _executor = nullptr;
     VoiceCommandQueueRunner* _queueRunner = nullptr;
+
+    QList<MissionIntent> _executingIntents;
+    int _executingIndex = 0;
 
     bool _pendingNluPrewarmAfterStt = false;
     bool _vehicleCheckEnabled = true;

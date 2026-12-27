@@ -36,6 +36,9 @@ public:
     /// A command can fail after dispatch (for example, a rejected ACK or a stopped setpoint stream).
     virtual bool isFailed(Vehicle*) const { return false; }
 
+    /// Tells the operator why isFailed() is true. Empty to use a general message.
+    virtual QString failureReason() const { return {}; }
+
     /// Explicitly halts or cancels an in-flight maneuver when a sequence is aborted or cancelled.
     virtual void cancel(Vehicle* vehicle) { Q_UNUSED(vehicle); }
 };

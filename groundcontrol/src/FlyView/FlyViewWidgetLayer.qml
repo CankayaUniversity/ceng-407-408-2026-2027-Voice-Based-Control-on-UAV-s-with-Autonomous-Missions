@@ -219,6 +219,39 @@ Item {
         visible:            !ScreenTools.isTinyScreen && QGroundControl.corePlugin.options.flyView.showMapScale && QGCViewer3DManager.displayMode === QGCViewer3DManager.View3D && !!_root.viewer3DCameraController
     }
 
+    //-- Object detection button, below the scale of the map or the 3D view
+    Loader {
+        id:                 detectionButtonLoader
+        anchors.left:       toolStrip.right
+        anchors.leftMargin: _toolsMargin
+        anchors.top:        parent.top
+        anchors.topMargin:  mapScale.visible || QGCViewer3DManager.displayMode === QGCViewer3DManager.View3D ? mapScale.height + _toolsMargin : 0
+        z:                  QGroundControl.zOrderWidgets
+        active:             DetectionController.supported
+        source:             "qrc:/qml/QGroundControl/Tracking/DetectionToggleButton.qml"
+    }
+
+    //-- Detected objects, between the detection button and the Task List, and below the menus of the tool strip
+    Loader {
+        id:                 detectedObjectsLoader
+        anchors.left:       detectionButtonLoader.left
+        anchors.top:        detectionButtonLoader.bottom
+        anchors.topMargin:  _toolsMargin
+        z:                  QGroundControl.zOrderWidgets - 1
+        active:             DetectionController.supported
+        source:             "qrc:/qml/QGroundControl/Tracking/DetectedObjectsPanel.qml"
+        onLoaded:           item.maxPanelHeight = Qt.binding(function() { return bottomLimit - y - _toolsMargin })
+
+        property real bottomLimit: virtualJoystickMultiTouch.visible ? Math.min(voiceExecutionPanel.y, virtualJoystickMultiTouch.y)
+                                                                     : voiceExecutionPanel.y
+    }
+
+    //-- Status and stop button while the vehicle follows an object, shown on top of all views
+    Loader {
+        active: DetectionController.supported
+        source: "qrc:/qml/QGroundControl/Tracking/FollowStatusCard.qml"
+    }
+
     Loader {
         id: preFlightChecklistLoader
         sourceComponent: preFlightChecklistPopup

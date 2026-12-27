@@ -4,6 +4,9 @@
 #include <QtCore/QHash>
 #include <QtCore/QRegularExpression>
 
+#include "SpokenNumbers.h"
+#include "TrackingCommandMatcher.h"
+
 bool DeterministicMatcher::initialize(const NluConfig& config)
 {
     _config = config;
@@ -136,7 +139,7 @@ bool DeterministicMatcher::matchClause(const QString& clause, const VehicleState
         }
         intents.append(makeIntent(VoiceCommandAction::Move, summary, state.vehicleId, parameters));
     } else {
-        return false;
+        return TrackingCommandMatcher::matchClause(clause, state.vehicleId, intents);
     }
     return true;
 }
@@ -162,7 +165,8 @@ IntentParseResult DeterministicMatcher::parse(const QString& transcript, const V
     // Try both locally rather than changing the application's default locale.
     for (const bool turkishCasing : {false, true}) {
         result.intents.clear();
-        const QStringList clauses = normalizeCommand(transcript, turkishCasing).split(separator, Qt::KeepEmptyParts);
+        const QString command = SpokenNumbers::replaceBeforeUnits(normalizeCommand(transcript, turkishCasing));
+        const QStringList clauses = command.split(separator, Qt::KeepEmptyParts);
         bool matched = true;
         for (const QString& clause : clauses) {
             if (clause.isEmpty() || !matchClause(clause.trimmed(), vehicleState, result.intents)) {

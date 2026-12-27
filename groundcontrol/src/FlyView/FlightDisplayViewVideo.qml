@@ -161,6 +161,14 @@ Item {
             }
         }
 
+        //-- Detected objects
+        Loader {
+            anchors.fill:   parent
+            active:         DetectionController.supported
+            source:         "qrc:/qml/QGroundControl/Tracking/DetectionOverlay.qml"
+            onLoaded:       item.videoOutput = Qt.binding(function() { return videoStreamLoader.item })
+        }
+
         //-- Thermal Image
         Item {
             id:                 thermalItem

@@ -150,6 +150,7 @@ OptionOutput("Enable ONNX Runtime (shared)          " QGC_ENABLE_ONNXRUNTIME)
 OptionOutput("  NLU ONNX backend                    " QGC_ENABLE_NLU_ONNX)
 OptionOutput("  STT ONNX backend                    " QGC_ENABLE_STT_ONNX)
 OptionOutput("  STT VAD ONNX preprocessing          " QGC_ENABLE_STT_VAD_ONNX)
+OptionOutput("  Object detection ONNX backend       " QGC_ENABLE_TRACKING_ONNX)
 
 # External Dependencies
 message(STATUS "")

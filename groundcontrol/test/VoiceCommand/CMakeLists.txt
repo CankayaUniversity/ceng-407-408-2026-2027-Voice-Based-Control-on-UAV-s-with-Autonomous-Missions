@@ -14,8 +14,12 @@ target_sources(${CMAKE_PROJECT_NAME}
         NluModelManagerTest.h
         NluParserInfrastructureTest.cc
         NluParserInfrastructureTest.h
+        SpokenNumbersTest.cc
+        SpokenNumbersTest.h
         SttEngineTest.cc
         SttEngineTest.h
+        TrackingCommandMatcherTest.cc
+        TrackingCommandMatcherTest.h
         SttModelDownloaderTest.cc
         SttModelDownloaderTest.h
         VoiceCommandInterfaceTest.cc
@@ -37,6 +41,8 @@ add_qgc_test(GoalExpanderTest LABELS Unit Utilities)
 add_qgc_test(DeterministicMatcherTest LABELS Unit Utilities)
 add_qgc_test(NluModelManagerTest LABELS Unit Utilities)
 add_qgc_test(NluParserInfrastructureTest LABELS Unit Utilities)
+add_qgc_test(SpokenNumbersTest LABELS Unit Utilities)
+add_qgc_test(TrackingCommandMatcherTest LABELS Unit Utilities)
 add_qgc_test(VoiceCommandInterfaceTest LABELS Unit Vehicle)
 add_qgc_test(VoiceCommandLayersTest LABELS Unit Utilities)
 add_qgc_test(VoiceCommandManagerTest LABELS Unit Utilities)

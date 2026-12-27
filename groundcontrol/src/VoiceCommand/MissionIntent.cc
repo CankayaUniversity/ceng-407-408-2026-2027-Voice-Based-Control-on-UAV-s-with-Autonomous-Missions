@@ -7,7 +7,7 @@
 
 namespace {
 
-constexpr std::array<VoiceCommandActionMetadata, 12> kActionMetadataTable{{
+constexpr std::array<VoiceCommandActionMetadata, 16> kActionMetadataTable{{
     // Arm
     {.action = VoiceCommandAction::Arm,
      .kind = VoiceCommandActionKind::Atomic,
@@ -79,6 +79,30 @@ constexpr std::array<VoiceCommandActionMetadata, 12> kActionMetadataTable{{
      .kind = VoiceCommandActionKind::CompositeGoal,
      .name = QLatin1StringView("GotoWaypoint"),
      .defaultDisplaySummary = QLatin1StringView("Go to waypoint")},
+
+    // Start object detection
+    {.action = VoiceCommandAction::StartDetection,
+     .kind = VoiceCommandActionKind::Atomic,
+     .name = QLatin1StringView("StartDetection"),
+     .defaultDisplaySummary = QLatin1StringView("Start object detection")},
+
+    // Stop object detection
+    {.action = VoiceCommandAction::StopDetection,
+     .kind = VoiceCommandActionKind::Atomic,
+     .name = QLatin1StringView("StopDetection"),
+     .defaultDisplaySummary = QLatin1StringView("Stop object detection")},
+
+    // Start tracking
+    {.action = VoiceCommandAction::StartTracking,
+     .kind = VoiceCommandActionKind::CompositeGoal,
+     .name = QLatin1StringView("StartTracking"),
+     .defaultDisplaySummary = QLatin1StringView("Track object")},
+
+    // Stop tracking
+    {.action = VoiceCommandAction::StopTracking,
+     .kind = VoiceCommandActionKind::Atomic,
+     .name = QLatin1StringView("StopTracking"),
+     .defaultDisplaySummary = QLatin1StringView("Stop tracking")},
 }};
 
 std::optional<int> parseStrictInt(const QJsonValue& value)

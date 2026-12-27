@@ -268,6 +268,11 @@ else()
     set(QGC_ENABLE_ONNXRUNTIME OFF)
 endif()
 
+option(QGC_ENABLE_TRACKING_ONNX "Enable ONNX Runtime object detection on live video" OFF)
+if(QGC_ENABLE_TRACKING_ONNX)
+    set(QGC_ENABLE_ONNXRUNTIME ON)
+endif()
+
 # ============================================================================
 # CMake Configuration
 # ============================================================================

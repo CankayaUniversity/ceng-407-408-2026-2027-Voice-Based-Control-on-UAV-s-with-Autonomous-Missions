@@ -57,6 +57,9 @@ void GoalExpanderTest::_testAtomicActionsNeverAutoExpand()
                     {VoiceCommandParam::speed(), 4.0}},
                    3, QStringLiteral("Move forward 15 m at 4 m/s")),
         makeIntent(VoiceCommandAction::EmergencyStop, {}, 3, QStringLiteral("Emergency stop")),
+        makeIntent(VoiceCommandAction::StartDetection, {}, 3, QStringLiteral("Start object detection")),
+        makeIntent(VoiceCommandAction::StopDetection, {}, 3, QStringLiteral("Stop object detection")),
+        makeIntent(VoiceCommandAction::StopTracking, {}, 3, QStringLiteral("Stop tracking")),
     };
 
     const QList<VehicleStateSnapshot> states{
@@ -80,7 +83,8 @@ void GoalExpanderTest::_testCompositeGoalsStateTransitions()
 {
     const GoalExpander expander;
 
-    for (const VoiceCommandAction goalAction : {VoiceCommandAction::Orbit, VoiceCommandAction::GotoWaypoint}) {
+    for (const VoiceCommandAction goalAction :
+         {VoiceCommandAction::Orbit, VoiceCommandAction::GotoWaypoint, VoiceCommandAction::StartTracking}) {
         const MissionIntent goal = makeIntent(goalAction, {{VoiceCommandParam::altitude(), 25.0}}, 4);
 
         // Disarmed & on ground -> [Arm, Takeoff(10m), Goal]

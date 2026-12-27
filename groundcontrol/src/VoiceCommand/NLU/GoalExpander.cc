@@ -153,7 +153,7 @@ GoalExpander::GoalExpander(const Options& options) : _options(options)
 
 void GoalExpander::_registerDefaultSingleUavRules()
 {
-    constexpr std::array<VoiceCommandAction, 10> kAtomicActions{{
+    constexpr std::array<VoiceCommandAction, 13> kAtomicActions{{
         VoiceCommandAction::Arm,
         VoiceCommandAction::Disarm,
         VoiceCommandAction::Takeoff,
@@ -164,6 +164,9 @@ void GoalExpander::_registerDefaultSingleUavRules()
         VoiceCommandAction::ChangeHeading,
         VoiceCommandAction::Move,
         VoiceCommandAction::EmergencyStop,
+        VoiceCommandAction::StartDetection,
+        VoiceCommandAction::StopDetection,
+        VoiceCommandAction::StopTracking,
     }};
 
     for (const VoiceCommandAction action : kAtomicActions) {
@@ -172,6 +175,7 @@ void GoalExpander::_registerDefaultSingleUavRules()
 
     _rules.emplace(VoiceCommandAction::Orbit, &_expandAirborneCompositeGoal);
     _rules.emplace(VoiceCommandAction::GotoWaypoint, &_expandAirborneCompositeGoal);
+    _rules.emplace(VoiceCommandAction::StartTracking, &_expandAirborneCompositeGoal);
 }
 
 void GoalExpander::registerRule(VoiceCommandAction action, ExpansionRule rule)
@@ -275,6 +279,10 @@ QString GoalExpander::formatDisplaySummary(const MissionIntent& intent)
         case VoiceCommandAction::Hold:
         case VoiceCommandAction::ReturnToLaunch:
         case VoiceCommandAction::EmergencyStop:
+        case VoiceCommandAction::StartDetection:
+        case VoiceCommandAction::StopDetection:
+        case VoiceCommandAction::StartTracking:
+        case VoiceCommandAction::StopTracking:
             return QString(voiceCommandActionMetadata(intent.action).defaultDisplaySummary);
     }
 
@@ -365,6 +373,10 @@ void GoalExpander::_applyProjectedStateEffect(const MissionIntent& intent, Vehic
         case VoiceCommandAction::Move:
         case VoiceCommandAction::Orbit:
         case VoiceCommandAction::GotoWaypoint:
+        case VoiceCommandAction::StartDetection:
+        case VoiceCommandAction::StopDetection:
+        case VoiceCommandAction::StartTracking:
+        case VoiceCommandAction::StopTracking:
             break;
     }
 }

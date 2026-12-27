@@ -11,6 +11,7 @@
 #include "MoveCommand.h"
 #include "ReturnToLaunchCommand.h"
 #include "TakeoffCommand.h"
+#include "TrackingCommands.h"
 
 namespace {
 
@@ -36,6 +37,10 @@ CommandRegistry::CommandRegistry()
     _builders.emplace(VoiceCommandAction::ChangeAltitude, makeCommandBuilder<ChangeAltitudeCommand>());
     _builders.emplace(VoiceCommandAction::ChangeHeading, makeCommandBuilder<ChangeHeadingCommand>());
     _builders.emplace(VoiceCommandAction::Move, makeCommandBuilder<MoveCommand>());
+    _builders.emplace(VoiceCommandAction::StartDetection, makeCommandBuilder<StartDetectionCommand>());
+    _builders.emplace(VoiceCommandAction::StopDetection, makeCommandBuilder<StopDetectionCommand>());
+    _builders.emplace(VoiceCommandAction::StartTracking, makeCommandBuilder<StartTrackingCommand>());
+    _builders.emplace(VoiceCommandAction::StopTracking, makeCommandBuilder<StopTrackingCommand>());
 }
 
 CommandRegistry& CommandRegistry::instance()
