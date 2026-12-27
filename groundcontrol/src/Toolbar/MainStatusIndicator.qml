@@ -33,6 +33,7 @@ RowLayout {
         text:               mainStatusText()
         color:              qgcPal.text
         font.pointSize:     ScreenTools.largeFontPointSize
+        font.weight:        ScreenTools.headingWeight
 
         property string _commLostText:      qsTr("Comms Lost")
         property string _readyToFlyText:    qsTr("Ready")

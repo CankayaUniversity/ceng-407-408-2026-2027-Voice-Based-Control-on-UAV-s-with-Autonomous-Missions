@@ -1,5 +1,7 @@
 #include "QGroundControlQmlGlobal.h"
 
+#include <QtGui/QGuiApplication>
+
 #include "ADSBVehicleManager.h"
 #include "AppSettings.h"
 #include "AudioCapture.h"
@@ -395,5 +397,5 @@ QString QGroundControlQmlGlobal::telemetryFileExtension() const
 
 QString QGroundControlQmlGlobal::appName()
 {
-    return QCoreApplication::applicationName();
+    return QGuiApplication::applicationDisplayName();
 }

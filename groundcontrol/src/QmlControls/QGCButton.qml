@@ -14,7 +14,7 @@ Button {
     property real backRadius: ScreenTools.defaultBorderRadius
     property real heightFactor: 0.5
     property string iconSource: ""
-    property real fontWeight: Font.Normal // default for qml Text
+    property real fontWeight: primary ? ScreenTools.headingWeight : Font.Normal
     property real pointSize: ScreenTools.defaultFontPointSize
 
     property alias wrapMode: text.wrapMode

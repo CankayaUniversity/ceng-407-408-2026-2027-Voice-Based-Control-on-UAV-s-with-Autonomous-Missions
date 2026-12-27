@@ -11,6 +11,7 @@ Item {
     id: root
 
     default property alias contentItem: mainLayout.data
+    property bool fitPageWidth: false
     property int sectionFilter: -1
 
     QGCFlickable {
@@ -22,7 +23,8 @@ Item {
         ColumnLayout {
             id:         mainLayout
             x:          Math.max(0, root.width / 2 - width / 2)
-            width:      Math.max(implicitWidth, ScreenTools.defaultFontPixelWidth * 50)
+            readonly property real preferredWidth: Math.max(implicitWidth, ScreenTools.defaultFontPixelWidth * 50)
+            width:      root.fitPageWidth ? Math.max(Layout.minimumWidth, Math.min(root.width, preferredWidth)) : preferredWidth
             spacing:    ScreenTools.defaultFontPixelHeight
         }
     }

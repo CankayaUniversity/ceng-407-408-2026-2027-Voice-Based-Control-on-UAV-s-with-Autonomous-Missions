@@ -25,7 +25,7 @@ ColumnLayout {
     property bool   showDividers:       true
     property bool   showBorder:         true
 
-    property real _margins: ScreenTools.defaultFontPixelHeight / 2
+    property real _margins: ScreenTools.panelSpacing
 
     // We work with a y sorted list of children for divider visibility checks
     property var _ySortedChildren: {
@@ -62,10 +62,10 @@ ColumnLayout {
         Layout.fillWidth:   true
         implicitWidth:      _contentLayout.implicitWidth + (showBorder ? _margins * 2 : 0)
         implicitHeight:     _contentLayout.implicitHeight + (showBorder ? _margins * 2: 0)
-        color:              "transparent"
+        color:              ScreenTools.voiceUavTheme && control.showBorder ? QGroundControl.globalPalette.windowShade : "transparent"
         border.color:       outerBorderColor
         border.width:       showBorder ? 1 : 0
-        radius:             ScreenTools.defaultFontPixelHeight / 2
+        radius:             ScreenTools.voiceUavTheme ? ScreenTools.panelRadius : ScreenTools.defaultFontPixelHeight / 2
 
         Repeater {
             model: showDividers ? _ySortedChildren.length : 0

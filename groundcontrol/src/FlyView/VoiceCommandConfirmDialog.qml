@@ -114,7 +114,7 @@ Item {
                     color:                  qgcPal.windowShade
                     border.color:           qgcPal.groupBorder
                     border.width:           1
-                    radius:                 ScreenTools.defaultFontPixelWidth * 0.4
+                    radius:                 ScreenTools.voiceUavTheme ? ScreenTools.panelRadius : ScreenTools.defaultFontPixelWidth * 0.4
 
                     ListView {
                         id:              intentListView

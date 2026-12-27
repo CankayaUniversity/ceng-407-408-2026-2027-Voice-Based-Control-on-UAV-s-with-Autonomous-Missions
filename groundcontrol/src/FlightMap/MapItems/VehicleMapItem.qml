@@ -92,7 +92,10 @@ MapQuickItem {
 
         Image {
             id:                 vehicleIcon
-            source:             vehicle ? vehicle.vehicleImageOpaque : ""
+            // Preserve vehicle-specific artwork supplied by firmware plugins.
+            readonly property string vehicleSource: vehicle ? vehicle.vehicleImageOpaque : ""
+            source:             ScreenTools.voiceUavTheme && vehicleSource === "/qmlimages/vehicleArrowOpaque.svg"
+                                ? "qrc:/voice-uav/vehicle-arrow.svg" : vehicleSource
             mipmap:             true
             width:              _root.size
             sourceSize.width:   _root.size

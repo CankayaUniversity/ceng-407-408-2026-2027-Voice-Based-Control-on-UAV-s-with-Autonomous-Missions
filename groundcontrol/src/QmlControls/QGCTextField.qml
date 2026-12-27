@@ -41,6 +41,11 @@ TextField {
 
     QGCPalette { id: qgcPal; colorGroupEnabled: enabled }
 
+    Binding on placeholderTextColor {
+        when: ScreenTools.voiceUavTheme
+        value: qgcPal.colorGrey
+    }
+
     onEditingFinished: {
         if (ScreenTools.isMobile) {
             // Toss focus on mobile after Done on virtual keyboard. Prevent strange interactions.

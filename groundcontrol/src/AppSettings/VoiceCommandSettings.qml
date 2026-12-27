@@ -8,6 +8,7 @@ import QGroundControl.FactControls
 
 SettingsPage {
     id: root
+    fitPageWidth: ScreenTools.voiceUavTheme
     objectName: "settingsPage_VoiceCommand"
 
     QGCPalette { id: qgcPal; colorGroupEnabled: true }
@@ -23,7 +24,7 @@ SettingsPage {
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: ScreenTools.defaultFontPixelHeight / 2
+            spacing: ScreenTools.panelSpacing
 
             QGCLabel {
                 text: qsTr("Audio Input Source")
@@ -154,7 +155,7 @@ SettingsPage {
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: ScreenTools.defaultFontPixelHeight / 2
+            spacing: ScreenTools.panelSpacing
 
             RowLayout {
                 Layout.fillWidth: true
@@ -305,7 +306,7 @@ SettingsPage {
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: ScreenTools.defaultFontPixelHeight / 2
+            spacing: ScreenTools.panelSpacing
 
             RowLayout {
                 Layout.fillWidth: true
@@ -438,7 +439,7 @@ SettingsPage {
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: ScreenTools.defaultFontPixelHeight / 2
+            spacing: ScreenTools.panelSpacing
 
             RowLayout {
                 Layout.fillWidth: true

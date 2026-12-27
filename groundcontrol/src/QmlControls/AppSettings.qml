@@ -240,7 +240,8 @@ Rectangle {
                         Layout.fillWidth: true
                         objectName:    "settingsButton_" + (model.nameKey ?? pageName)
                         text:          pageName
-                        icon.source:   pageIconUrl
+                        icon.source:   ScreenTools.voiceUavTheme && pageIconUrl === "qrc:/res/QGCLogoWhite.svg"
+                                       ? ScreenTools.brandSymbol : pageIconUrl
                         expandable:    hasMultipleSections
                         expanded:      isExpanded
                         checked:       isSelected && settingsView._selectedSectionIndex === -1
