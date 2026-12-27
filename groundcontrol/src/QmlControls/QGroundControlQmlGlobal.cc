@@ -1,4 +1,5 @@
 #include "QGroundControlQmlGlobal.h"
+
 #include <QtGui/QGuiApplication>
 
 #include "ADSBVehicleManager.h"
