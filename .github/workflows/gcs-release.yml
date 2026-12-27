@@ -78,6 +78,12 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
+      - name: Apply local release tag for version metadata
+        if: inputs.create_tag == true && needs.verify-gcs.outputs.tag_name != ''
+        env:
+          TAG_NAME: ${{ needs.verify-gcs.outputs.tag_name }}
+        run: git tag -f "${TAG_NAME}" HEAD
+
       - name: Configure Git for submodule checkout
         run: |
           git config --global url."https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "git@github.com:"
@@ -217,6 +223,12 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
+      - name: Apply local release tag for version metadata
+        if: inputs.create_tag == true && needs.verify-gcs.outputs.tag_name != ''
+        env:
+          TAG_NAME: ${{ needs.verify-gcs.outputs.tag_name }}
+        run: git tag -f "${TAG_NAME}" HEAD
+
       - name: Configure Git for submodule checkout
         run: |
           git config --global url."https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "git@github.com:"
@@ -340,6 +352,12 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+
+      - name: Apply local release tag for version metadata
+        if: inputs.create_tag == true && needs.verify-gcs.outputs.tag_name != ''
+        env:
+          TAG_NAME: ${{ needs.verify-gcs.outputs.tag_name }}
+        run: git tag -f "${TAG_NAME}" HEAD
 
       - name: Configure Git for submodule checkout
         run: |
