@@ -36,6 +36,8 @@ signals:
     void changed();
 
 private:
+    void _updatePrerequisites();
+
     QList<MissionIntent> _intents;
     QList<bool> _enabled;
     QString _transcript;

@@ -11,6 +11,7 @@ private slots:
     void _testAtomicActionsNeverAutoExpand();
     void _testCompositeGoalsStateTransitions();
     void _testMultiStepSequenceProjection();
+    void _testConfirmationDependencies();
     void _testParameterTargetAndSummaryPreservation();
     void _testCustomOptionsAndRuleRegistration();
 };

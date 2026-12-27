@@ -8,6 +8,7 @@
 #include <QtCore/QTimer>
 #include <functional>
 #include <memory>
+#include <vector>
 
 #include "Commands/VoiceCommandInterface.h"
 
@@ -83,6 +84,9 @@ private:
 
     /// Pinned target vehicle guarded against destruction or active-vehicle switches during execution.
     QPointer<Vehicle> _vehicle;
+
+    /// Built and validated once before dispatching any step.
+    std::vector<std::unique_ptr<VoiceCommandInterface>> _commands;
 
     /// Owns the currently executing command instance until it completes, fails, or is cancelled.
     std::unique_ptr<VoiceCommandInterface> _command;

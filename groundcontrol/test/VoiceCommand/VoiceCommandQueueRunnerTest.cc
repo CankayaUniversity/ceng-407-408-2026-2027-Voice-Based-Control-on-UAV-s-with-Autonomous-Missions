@@ -89,6 +89,34 @@ void VoiceCommandQueueRunnerTest::init()
                          "Failed to open schema resource: :/json/component_metadata/parameter.schema.json")));
 }
 
+void VoiceCommandQueueRunnerTest::_testSequenceValidationBeforeDispatch()
+{
+    VoiceCommandQueueRunner runner;
+    QSignalSpy started(&runner, &VoiceCommandQueueRunner::stepStarted);
+    QSignalSpy failed(&runner, &VoiceCommandQueueRunner::sequenceFailed);
+    auto waypoint = intent(VoiceCommandAction::GotoWaypoint);
+    waypoint.targetVehicleId = vehicle()->id();
+    waypoint.parameters.insert(VoiceCommandParam::waypointNumber(), 42);
+    runner.start({intent(VoiceCommandAction::Arm), intent(VoiceCommandAction::Takeoff), waypoint}, vehicle());
+    QCOMPARE(started.count(), 0);
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(failed.takeFirst().first().toInt(), 2);
+    QVERIFY(!runner.isRunning());
+
+    runner.start({intent(VoiceCommandAction::Arm), intent(VoiceCommandAction::Orbit), intent(VoiceCommandAction::Hold)},
+                 vehicle());
+    QCOMPARE(started.count(), 0);
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(failed.first().at(0).toInt(), 1);
+    QVERIFY(failed.first().at(1).toString().contains(QStringLiteral("last step")));
+
+    waypoint.parameters.clear();
+    runner.start({intent(VoiceCommandAction::Arm), waypoint}, vehicle());
+    QCOMPARE(started.count(), 0);
+    QCOMPARE(failed.count(), 2);
+    QCOMPARE(failed.last().first().toInt(), 1);
+}
+
 void VoiceCommandQueueRunnerTest::_testOrderedHandoff()
 {
     VoiceCommandQueueRunner runner;

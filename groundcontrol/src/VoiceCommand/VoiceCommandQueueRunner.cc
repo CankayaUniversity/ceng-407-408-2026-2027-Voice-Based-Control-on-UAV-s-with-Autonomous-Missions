@@ -89,6 +89,21 @@ void VoiceCommandQueueRunner::start(const QList<MissionIntent>& intents, Vehicle
     } else if (_intents.isEmpty()) {
         _fail(tr("No commands to execute"));
     } else {
+        _commands.reserve(_intents.size());
+        for (_index = 0; _index < _intents.size(); ++_index) {
+            auto command = _builder(_intents.at(_index));
+            if (!command) {
+                _fail(tr("Unsupported voice command or invalid parameters"));
+                return;
+            }
+            QString reason;
+            if (!command->checkSequencePreCondition(_vehicle, _index + 1 == _intents.size(), &reason)) {
+                _fail(reason.isEmpty() ? tr("Command sequence precondition failed") : reason);
+                return;
+            }
+            _commands.push_back(std::move(command));
+        }
+        _index = 0;
         _startNext();
     }
 }
@@ -122,11 +137,7 @@ void VoiceCommandQueueRunner::_startNext()
         return;
     }
 
-    _command = _builder(_intents.at(_index));
-    if (!_command) {
-        _fail(tr("Unsupported voice command"));
-        return;
-    }
+    _command = std::move(_commands.at(_index));
 
     const quint64 generation = _generation;
     emit stepStarted(_index);
@@ -264,6 +275,7 @@ void VoiceCommandQueueRunner::_clear(bool cancelActiveCommand)
     QPointer<Vehicle> activeVehicle = _vehicle;
     std::unique_ptr<VoiceCommandInterface> activeCommand = std::move(_command);
 
+    _commands.clear();
     _intents.clear();
     _vehicle.clear();
     _index = 0;

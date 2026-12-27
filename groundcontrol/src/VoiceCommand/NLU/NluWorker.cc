@@ -1,5 +1,6 @@
 #include "NluWorker.h"
 
+#include "NLU/GoalExpander.h"
 #include "NLU/IntentParserFactory.h"
 
 NluWorker::NluWorker(QObject* parent) : QObject(parent) {}
@@ -124,6 +125,9 @@ void NluWorker::parseIntent(const QString& transcript, const VehicleStateSnapsho
         res.success = false;
         res.intents.clear();
         res.errorMessage = QStringLiteral("Parsed intent confidence below threshold");
+    }
+    if (res.success) {
+        res.intents = GoalExpander::expandIntents(res.intents, state);
     }
     emit intentParsingFinished(res);
 }

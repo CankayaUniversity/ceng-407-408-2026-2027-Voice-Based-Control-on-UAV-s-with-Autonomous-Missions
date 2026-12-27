@@ -1,5 +1,6 @@
 #include "GoalExpanderTest.h"
 
+#include "ConfirmationQueue.h"
 #include "NLU/GoalExpander.h"
 
 namespace {
@@ -98,7 +99,12 @@ void GoalExpanderTest::_testCompositeGoalsStateTransitions()
 
         QCOMPARE(fromDisarmed.at(2).action, goalAction);
         QCOMPARE(fromDisarmed.at(2).targetVehicleId, 4);
-        QCOMPARE(fromDisarmed.at(2).parameters, goal.parameters);
+        auto expected = goal.parameters;
+        if (goalAction == VoiceCommandAction::Orbit) {
+            expected.insert(VoiceCommandParam::distance(), 10.0);
+            QVERIFY(fromDisarmed.at(2).displaySummary.contains(QStringLiteral("radius 10 m")));
+        }
+        QCOMPARE(fromDisarmed.at(2).parameters, expected);
         QVERIFY(!fromDisarmed.at(2).displaySummary.isEmpty());
 
         // Armed & on ground -> [Takeoff(10m), Goal]
@@ -125,6 +131,64 @@ void GoalExpanderTest::_testCompositeGoalsStateTransitions()
         QCOMPARE(fromDisconnected.at(1).action, VoiceCommandAction::Takeoff);
         QCOMPARE(fromDisconnected.at(2).action, goalAction);
     }
+}
+
+void GoalExpanderTest::_testConfirmationDependencies()
+{
+    const auto waypoint = makeIntent(VoiceCommandAction::GotoWaypoint, {{VoiceCommandParam::waypointNumber(), 2}});
+    const auto orbit = makeIntent(VoiceCommandAction::Orbit);
+    const auto grounded = makeState(true, false, false);
+    ConfirmationQueue queue;
+    const auto expanded = GoalExpander::expandIntents({waypoint, orbit}, grounded);
+    queue.setPending(expanded, {});
+    QCOMPARE(queue.enabledVariant(), QVariantList({true, true, true, true}));
+    QVERIFY(queue.intentsVariant().last().value<MissionIntent>().displaySummary.contains(QStringLiteral("waypoint 2")));
+
+    // Generated rows follow their dependents, not direct clicks.
+    queue.toggle(0);
+    queue.toggle(1);
+    QCOMPARE(queue.activeCount(), 4);
+    queue.toggle(3);
+    QCOMPARE(queue.enabledVariant(), QVariantList({true, true, true, false}));
+    QCOMPARE(queue.approvedIntents(), expanded.mid(0, 3));
+    queue.toggle(2);
+    QVERIFY(queue.approvedIntents().isEmpty());
+    queue.toggle(3);
+    QCOMPARE(queue.enabledVariant(), QVariantList({true, true, false, true}));
+    QVERIFY(queue.intentsVariant().last().value<MissionIntent>().displaySummary.contains(
+        QStringLiteral("current position")));
+    QVERIFY(!queue.approvedIntents().last().parameters.contains(VoiceCommandParam::waypointNumber()));
+    queue.toggle(2);
+    QCOMPARE(queue.approvedIntents(), expanded);
+
+    // Clearing a generated sequence must not affect the next, explicit sequence.
+    queue.toggle(3);
+    queue.clear();
+    QVERIFY(queue.enabledVariant().isEmpty());
+    QVERIFY(queue.approvedIntents().isEmpty());
+    queue.setPending({makeIntent(VoiceCommandAction::Arm), makeIntent(VoiceCommandAction::Takeoff)}, {});
+    queue.toggle(0);
+    QCOMPARE(queue.enabledVariant(), QVariantList({false, true}));
+
+    // An explicit arm stays selected even when both goals are removed.
+    queue.setPending(GoalExpander::expandIntents({makeIntent(VoiceCommandAction::Arm), waypoint, orbit}, grounded), {});
+    queue.toggle(2);
+    queue.toggle(3);
+    QCOMPARE(queue.enabledVariant(), QVariantList({true, false, false, false}));
+
+    // No arm is needed when already armed. Airborne goals have no generated dependencies.
+    queue.setPending(GoalExpander::expandIntents({waypoint, orbit}, makeState(true, true, false)), {});
+    queue.toggle(2);
+    QCOMPARE(queue.enabledVariant(), QVariantList({true, true, false}));
+    queue.setPending(GoalExpander::expandIntents({waypoint, orbit}, makeState(true, true, true)), {});
+    queue.toggle(1);
+    QCOMPARE(queue.enabledVariant(), QVariantList({true, false}));
+
+    // A new flight has its own prerequisites.
+    queue.setPending(GoalExpander::expandIntents({waypoint, makeIntent(VoiceCommandAction::Disarm), orbit}, grounded),
+                     {});
+    queue.toggle(6);
+    QCOMPARE(queue.enabledVariant(), QVariantList({true, true, true, true, false, false, false}));
 }
 
 void GoalExpanderTest::_testMultiStepSequenceProjection()

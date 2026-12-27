@@ -9,10 +9,12 @@ class VoiceCommandInterfaceTest : public VehicleTest
 private slots:
     void init() override;
     void _testFactory();
+    void _testNavigationVehicleSelection();
     void _testFutureActionRegistration();
     void _testArmDisarmTransition();
     void _testJustInTimePreconditions();
     void _testGuidedChangeAckSelection();
+    void _testDispatchRollback();
     void _testAltitude();
     void _testRejectedAltitudeAck();
     void _testHeadingAndMove();

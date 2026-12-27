@@ -34,6 +34,7 @@ private slots:
 
     // Issue #33
     void _testConfirmationApproveFlow();
+    void _testNavigationExpansion();
     void _testConfirmationRejectFlow();
     void _testConfirmationStepToggling();
     void _testApprovedSequenceWithoutVehicleFails();

@@ -18,6 +18,9 @@ public:
     /// Virtual destructor so concrete command subclasses clean up safely when released by the queue.
     virtual ~VoiceCommandInterface() = default;
 
+    /// Checks constraints that must hold before the first step. Do not require effects of earlier steps here.
+    virtual bool checkSequencePreCondition(Vehicle*, bool /*isLast*/, QString* = nullptr) const { return true; }
+
     /// Evaluates just-in-time vehicle pre-conditions; optionally populates reason when returning false.
     virtual bool checkPreCondition(Vehicle* vehicle, QString* reason = nullptr) const = 0;
 
