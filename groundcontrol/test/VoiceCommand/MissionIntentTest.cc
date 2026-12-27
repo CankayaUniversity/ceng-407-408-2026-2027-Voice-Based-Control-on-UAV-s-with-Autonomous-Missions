@@ -159,7 +159,8 @@ void MissionIntentTest::_testJsonSerializationRoundTrip()
         },
         {
             .action = VoiceCommandAction::GotoWaypoint,
-            .parameters = {{VoiceCommandParam::altitude(), 30.0}, {VoiceCommandParam::heading(), 180.0},
+            .parameters = {{VoiceCommandParam::altitude(), 30.0},
+                           {VoiceCommandParam::heading(), 180.0},
                            {VoiceCommandParam::waypointNumber(), 3}},
             .targetVehicleId = 7,
             .displaySummary = QStringLiteral("Go to waypoint"),

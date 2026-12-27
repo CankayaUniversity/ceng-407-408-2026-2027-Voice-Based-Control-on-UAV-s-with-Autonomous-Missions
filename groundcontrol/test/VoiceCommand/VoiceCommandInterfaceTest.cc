@@ -86,7 +86,8 @@ void VoiceCommandInterfaceTest::_testFactory()
     }
 
     QVERIFY(!makeVoiceCommand(makeIntent(VoiceCommandAction::GotoWaypoint)));
-    QVERIFY(!makeVoiceCommand(makeIntent(VoiceCommandAction::GotoWaypoint, {{VoiceCommandParam::waypointNumber(), 1.5}})));
+    QVERIFY(
+        !makeVoiceCommand(makeIntent(VoiceCommandAction::GotoWaypoint, {{VoiceCommandParam::waypointNumber(), 1.5}})));
     QVERIFY(!makeVoiceCommand(makeIntent(VoiceCommandAction::Orbit, {{VoiceCommandParam::distance(), 0.5}})));
     QVERIFY(makeVoiceCommand(makeIntent(VoiceCommandAction::Orbit, {{VoiceCommandParam::distance(), 1.0}})));
     QVERIFY(!makeVoiceCommand(makeIntent(VoiceCommandAction::Orbit, {{VoiceCommandParam::speed(), 5}})));

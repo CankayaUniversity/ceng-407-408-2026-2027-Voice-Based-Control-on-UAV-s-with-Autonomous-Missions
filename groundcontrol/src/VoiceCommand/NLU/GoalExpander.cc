@@ -110,7 +110,8 @@ QString formatOrbitSummary(const MissionIntent& intent)
 
     QString summary = QStringLiteral("Orbit");
     if (intent.parameters.contains(VoiceCommandParam::waypointNumber())) {
-        summary += QStringLiteral(" waypoint %1").arg(intent.parameters.value(VoiceCommandParam::waypointNumber()).toInt());
+        summary +=
+            QStringLiteral(" waypoint %1").arg(intent.parameters.value(VoiceCommandParam::waypointNumber()).toInt());
     } else {
         summary += QStringLiteral(" around current position");
     }

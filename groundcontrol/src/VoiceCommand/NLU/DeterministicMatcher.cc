@@ -1,19 +1,19 @@
 #include "DeterministicMatcher.h"
-#include "GoalExpander.h"
 
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QHash>
 #include <QtCore/QRegularExpression>
+
+#include "GoalExpander.h"
 
 namespace {
 
 int waypointNumber(const QString& token)
 {
     static const QHash<QString, int> numbers{
-        {"one", 1}, {"two", 2}, {"three", 3}, {"four", 4}, {"five", 5},
-        {"six", 6}, {"seven", 7}, {"eight", 8}, {"nine", 9}, {"ten", 10},
-        {"bir", 1}, {"iki", 2}, {"üç", 3}, {"dört", 4}, {"beş", 5},
-        {"altı", 6}, {"yedi", 7}, {"sekiz", 8}, {"dokuz", 9}, {"on", 10},
+        {"one", 1},   {"two", 2},  {"three", 3}, {"four", 4},  {"five", 5},  {"six", 6}, {"seven", 7},
+        {"eight", 8}, {"nine", 9}, {"ten", 10},  {"bir", 1},   {"iki", 2},   {"üç", 3},  {"dört", 4},
+        {"beş", 5},   {"altı", 6}, {"yedi", 7},  {"sekiz", 8}, {"dokuz", 9}, {"on", 10},
     };
     return numbers.value(token, token.toInt());
 }

@@ -32,9 +32,10 @@ void DeterministicMatcherTest::_testWaypointAndOrbit()
     DeterministicMatcher matcher;
     VehicleStateSnapshot state;
     state.vehicleId = 42;
-    for (const QString& phrase : {QStringLiteral("Go to waypoint two then orbit waypoint 3 with a radius of 12.5 meters."),
-                                  QStringLiteral("Fly to way point 2 and orbit around waypoint three with a 12.5 meter radius"),
-                                  QStringLiteral("İki numaralı noktaya git ve 3 numaralı nokta etrafında 12,5 metre yarıçapla tur at")}) {
+    for (const QString& phrase :
+         {QStringLiteral("Go to waypoint two then orbit waypoint 3 with a radius of 12.5 meters."),
+          QStringLiteral("Fly to way point 2 and orbit around waypoint three with a 12.5 meter radius"),
+          QStringLiteral("İki numaralı noktaya git ve 3 numaralı nokta etrafında 12,5 metre yarıçapla tur at")}) {
         const auto result = matcher.parse(phrase, state);
         QVERIFY2(result.success, qPrintable(phrase));
         QCOMPARE(result.intents.size(), 2);
@@ -57,12 +58,12 @@ void DeterministicMatcherTest::_testWaypointAndOrbit()
     QVERIFY(simple.success);
     QCOMPARE(simple.intents.size(), 2);
     QVERIFY(simple.intents.last().parameters.isEmpty());
-    for (const QString& phrase : {QStringLiteral("go to waypoint"), QStringLiteral("go to waypoint 0"),
-                                  QStringLiteral("go to waypoint 1.5"), QStringLiteral("orbit waypoint zero"),
-                                  QStringLiteral("orbit -5 meters"), QStringLiteral("arm then orbit 0 meters"),
-                                  QStringLiteral("arm then orbit 0.99 meters"),
-                                  QStringLiteral("orbit waypoint 2 with a radius of 0.5 meters"),
-                                  QStringLiteral("orbit waypoint 999999999999"), QStringLiteral("orbit waypoint 2 please")}) {
+    for (const QString& phrase :
+         {QStringLiteral("go to waypoint"), QStringLiteral("go to waypoint 0"), QStringLiteral("go to waypoint 1.5"),
+          QStringLiteral("orbit waypoint zero"), QStringLiteral("orbit -5 meters"),
+          QStringLiteral("arm then orbit 0 meters"), QStringLiteral("arm then orbit 0.99 meters"),
+          QStringLiteral("orbit waypoint 2 with a radius of 0.5 meters"), QStringLiteral("orbit waypoint 999999999999"),
+          QStringLiteral("orbit waypoint 2 please")}) {
         const auto result = matcher.parse(phrase);
         QVERIFY2(!result.success, qPrintable(phrase));
         QVERIFY(result.intents.isEmpty());
