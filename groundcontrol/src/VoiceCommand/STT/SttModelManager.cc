@@ -10,8 +10,16 @@ QGC_LOGGING_CATEGORY(SttModelManagerLog, "VoiceCommand.SttModelManager")
 
 Q_APPLICATION_STATIC(SttModelManager, _sttModelManager);
 
-SttModelManager::SttModelManager(QObject* parent) : QObject(parent)
+SttModelManager::SttModelManager(QObject* parent) : QObject(parent), _downloader(new SttModelDownloader(this))
 {
+    (void) connect(_downloader, &SttModelDownloader::modelDownloaded, this,
+                   [this](const QString&, const QString& filePath) {
+                       const bool hadModel = _modelAvailable;
+                       refreshModels();
+                       if (!hadModel && !filePath.isEmpty()) {
+                           setSelectedModel(filePath);
+                       }
+                   });
     refreshModels();
 }
 
@@ -85,6 +93,9 @@ void SttModelManager::refreshModels()
 
     emit availableModelsChanged();
     _updateSelectedModel(_selectedModelName);
+    if (_downloader) {
+        _downloader->refreshCatalogStatus();
+    }
 }
 
 SttConfig SttModelManager::currentResolvedConfig(int languageSettingIndex, bool useGpu) const
