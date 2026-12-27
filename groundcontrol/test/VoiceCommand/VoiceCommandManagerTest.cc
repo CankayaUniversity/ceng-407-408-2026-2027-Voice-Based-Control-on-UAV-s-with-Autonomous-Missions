@@ -1259,4 +1259,24 @@ void VoiceCommandManagerTest::_testNluConfidenceThresholdRejection()
     settings->nluConfidenceThreshold()->setRawValue(origThreshold);
 }
 
+void VoiceCommandManagerTest::_testStartRecordingBlockedWhileBusy()
+{
+    VoiceCommandManager* manager = VoiceCommandManager::instance();
+
+    const VoiceCommandManager::SessionState busyStates[] = {
+        VoiceCommandManager::SessionState::Processing,
+        VoiceCommandManager::SessionState::Confirming,
+        VoiceCommandManager::SessionState::Executing,
+    };
+
+    for (const VoiceCommandManager::SessionState state : busyStates) {
+        manager->_setSessionState(state);
+        QCOMPARE(manager->startRecording(), false);
+        QCOMPARE(manager->sessionState(), state);
+        QCOMPARE(manager->isRecording(), false);
+    }
+
+    manager->_setSessionState(VoiceCommandManager::SessionState::Idle);
+}
+
 UT_REGISTER_TEST(VoiceCommandManagerTest, TestLabel::Unit, TestLabel::Utilities)

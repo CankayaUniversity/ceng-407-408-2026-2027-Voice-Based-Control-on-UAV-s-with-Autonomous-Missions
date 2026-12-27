@@ -54,4 +54,7 @@ private slots:
     // Issue #184
     void _testNluSettingsHotSwapAndFallback();
     void _testNluConfidenceThresholdRejection();
+
+    // Issue #220
+    void _testStartRecordingBlockedWhileBusy();
 };
