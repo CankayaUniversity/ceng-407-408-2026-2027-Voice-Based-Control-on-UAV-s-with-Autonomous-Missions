@@ -501,5 +501,5 @@ jobs:
               - `QGroundControl-x86_64.AppImage` — Portable single-file binary (`chmod +x`).
 
             ### In-App Speech Model Downloader (All Platforms)
-            Open **Application Settings → Voice Command → Download Speech Models (HuggingFace)** inside QGroundControl to browse, download with live progress (`%`), cancel, and auto-activate Whisper STT models (Multilingual EN/TR Small/Medium/Large v3/Large v3 Turbo and Turkish fine-tuned Large v3).
+            Open **Application Settings → Model Downloads** inside QGroundControl to browse, download with live progress (`%`), cancel, and auto-activate Whisper STT models (Multilingual EN/TR Small/Medium/Large v3/Large v3 Turbo and Turkish fine-tuned Large v3).
           files: release-assets/*
