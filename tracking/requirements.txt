@@ -1,0 +1,11 @@
+# Python 3.12, CPU only. Setup:
+#   python3 -m venv ~/venvs/yolo
+#   ~/venvs/yolo/bin/pip install -r tracking/requirements.txt
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.16.0+cpu
+torchvision==0.29.2+cpu
+ultralytics==8.4.255
+onnx==1.24.0
+onnxslim==0.1.101
+# QGC uses 1.28.2; the closest version on PyPI is 1.28.0
+onnxruntime==1.28.0
