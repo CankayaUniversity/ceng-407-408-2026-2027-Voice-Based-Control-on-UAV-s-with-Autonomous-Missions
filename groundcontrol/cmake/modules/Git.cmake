@@ -186,8 +186,9 @@ endif()
 # ----------------------------------------------------------------------------
 # Parse Version Components (Major.Minor.Patch)
 # ----------------------------------------------------------------------------
-# Strip 'v' prefix if present (e.g., v1.2.3 -> 1.2.3)
-string(REGEX REPLACE "^v" "" QGC_APP_VERSION_CLEAN "${QGC_APP_VERSION}")
+# Strip optional subsystem prefix (e.g., gcs/v1.2.3 -> v1.2.3) and leading 'v' (-> 1.2.3)
+string(REGEX REPLACE "^.*/" "" QGC_APP_VERSION_CLEAN "${QGC_APP_VERSION}")
+string(REGEX REPLACE "^v" "" QGC_APP_VERSION_CLEAN "${QGC_APP_VERSION_CLEAN}")
 
 # Extract version components using regex
 if(QGC_APP_VERSION_CLEAN MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)")
