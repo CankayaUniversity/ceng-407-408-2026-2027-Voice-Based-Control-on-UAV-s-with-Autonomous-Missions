@@ -1,29 +1,23 @@
 #pragma once
 
-#include "Theme.h"
-#include "QGCPalette.h"
-
 #include <QtGui/QGuiApplication>
 #include <QtGui/QIcon>
 #include <QtGui/QPainter>
-#include <QtSvg/QSvgRenderer>
 #include <QtGui/QRasterWindow>
 #include <QtGui/QScreen>
+#include <QtSvg/QSvgRenderer>
 #include <memory>
 
-namespace VoiceUavTheme {
+#include "Theme.h"
 
-inline QString iconPath()
-{
-    return QGCPalette::globalTheme() == QGCPalette::Cankaya
-        ? QStringLiteral(":/voice-uav/mark-cankaya.svg") : QStringLiteral(":/voice-uav/mark.svg");
-}
+namespace VoiceUavTheme {
 
 inline void applyBranding()
 {
     if (enabled()) {
         // Leave applicationName, the settings namespace and the executable unchanged.
         QGuiApplication::setApplicationDisplayName(QStringLiteral("Voice UAV"));
+        QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/voice-uav/mark.svg")));
     }
 }
 
@@ -43,9 +37,8 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        const bool bee = QGCPalette::globalTheme() == QGCPalette::Cankaya;
-        painter.fillRect(QRect(QPoint(), size()), QColor(bee ? "#10100F" : "#0D1928"));
-        QSvgRenderer mark(iconPath());
+        painter.fillRect(QRect(QPoint(), size()), QColor("#10100F"));
+        QSvgRenderer mark(QStringLiteral(":/voice-uav/mark.svg"));
         mark.render(&painter, QRectF(40, 36, 88, 88));
         QFont font(QStringLiteral("Open Sans"));
         font.setPixelSize(38);
@@ -56,7 +49,7 @@ protected:
         font.setPixelSize(12);
         font.setLetterSpacing(QFont::AbsoluteSpacing, 2);
         painter.setFont(font);
-        painter.setPen(QColor(bee ? "#FFCF24" : "#57E2CC"));
+        painter.setPen(QColor("#FFCF24"));
         painter.drawText(QPointF(151, 106), QStringLiteral("GROUND CONTROL"));
     }
 };
@@ -74,4 +67,4 @@ inline std::unique_ptr<StartupBanner> showSplash()
     return {};
 }
 
-} // namespace VoiceUavTheme
+}  // namespace VoiceUavTheme

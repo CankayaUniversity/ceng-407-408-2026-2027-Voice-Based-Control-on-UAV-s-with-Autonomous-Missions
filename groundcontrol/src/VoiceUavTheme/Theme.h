@@ -11,4 +11,4 @@ inline bool enabled()
     return active;
 }
 
-} // namespace VoiceUavTheme
+}  // namespace VoiceUavTheme

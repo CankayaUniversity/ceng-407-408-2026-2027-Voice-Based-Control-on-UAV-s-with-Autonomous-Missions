@@ -15,7 +15,6 @@ def read_swatches(name):
 
 
 SWATCHES = read_swatches("colors")
-CANKAYA = read_swatches("cankaya")
 
 
 def luminance(rgb):
@@ -28,30 +27,14 @@ class ThemeTest(unittest.TestCase):
     def test_roles(self):
         source = (SOURCE / "QmlControls/QGCPalette.cc").read_text()
         roles = re.findall(r"DECLARE_QGC_\w*COLOR\((\w+),", source)
-        for table in (SWATCHES, CANKAYA):
-            self.assertTrue(table)
-            self.assertEqual(len(table), len({row[0] for row in table}))
-            for name, *_ in table:
-                self.assertIn(name, roles)
+        self.assertTrue(SWATCHES)
+        self.assertEqual(len(SWATCHES), len({row[0] for row in SWATCHES}))
+        for name, *_ in SWATCHES:
+            self.assertIn(name, roles)
 
-    def test_outdoor_controls(self):
-        light = {row[0]: row[1] for row in SWATCHES}
-        disabled = {row[0]: row[3] if len(row) == 5 else row[1] for row in SWATCHES}
-        for palette, fg, bg, minimum in [
-            (light, "buttonBorder", "button", 3),
-            (light, "buttonBorder", "windowShade", 3),
-            (disabled, "text", "windowShade", 4.5),
-            (disabled, "buttonText", "button", 4.5),
-            (disabled, "primaryButtonText", "primaryButton", 4.5),
-            (disabled, "textFieldText", "textField", 4.5),
-        ]:
-            with self.subTest(foreground=fg, background=bg):
-                low, high = sorted(luminance(palette[key]) for key in (fg, bg))
-                self.assertGreaterEqual((high + 0.05) / (low + 0.05), minimum)
-
-    def test_cankaya_controls(self):
-        palette = {row[0]: row[1] for row in CANKAYA}
-        disabled = {row[0]: row[-1] for row in CANKAYA}
+    def test_controls(self):
+        palette = {row[0]: row[1] for row in SWATCHES}
+        disabled = {row[0]: row[-1] for row in SWATCHES}
         for fg, bg in (("text", "windowShade"), ("buttonText", "button"),
                        ("buttonHighlightText", "buttonHighlight"), ("primaryButtonText", "primaryButton"),
                        ("textFieldText", "textField")):
@@ -74,14 +57,11 @@ class ThemeTest(unittest.TestCase):
             for role in ("text", "colorGrey", "warningText", "brandingBlue", "buttonHighlight",
                          "colorRed", "colorYellow", "colorGreen", "colorOrange", "colorBlue", "colorYellowGreen"):
                 pairs.append((role, background))
-        light = {row[0]: row[1] for row in SWATCHES}
-        dark = {row[0]: row[2] for row in SWATCHES}
-        cankaya = {**dark, **{row[0]: row[1] for row in CANKAYA}}
-        for mode, palette in (("light", light), ("dark", dark), ("Cankaya", cankaya)):
-            for fg, bg in pairs:
-                with self.subTest(mode=mode, foreground=fg, background=bg):
-                    low, high = sorted(luminance(palette[key]) for key in (fg, bg))
-                    self.assertGreaterEqual((high + 0.05) / (low + 0.05), 4.5)
+        palette = {row[0]: row[1] for row in SWATCHES}
+        for fg, bg in pairs:
+            with self.subTest(foreground=fg, background=bg):
+                low, high = sorted(luminance(palette[key]) for key in (fg, bg))
+                self.assertGreaterEqual((high + 0.05) / (low + 0.05), 4.5)
 
 
 if __name__ == "__main__":
