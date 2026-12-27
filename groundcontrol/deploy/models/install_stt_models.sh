@@ -6,7 +6,16 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-MANIFEST_PATH="${SCRIPT_DIR}/stt_models.json"
+MANIFEST_PATH=""
+for _candidate in \
+    "${SCRIPT_DIR}/stt_models.json" \
+    "${SCRIPT_DIR}/../share/qgroundcontrol/models/stt_models.json" \
+    "/usr/share/qgroundcontrol/models/stt_models.json"; do
+    if [[ -f "${_candidate}" ]]; then
+        MANIFEST_PATH="${_candidate}"
+        break
+    fi
+done
 HF_HEALTH_URL="https://huggingface.co"
 
 DEST_DIR=""

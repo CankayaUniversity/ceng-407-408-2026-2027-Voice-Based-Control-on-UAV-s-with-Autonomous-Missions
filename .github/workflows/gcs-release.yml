@@ -65,7 +65,7 @@ jobs:
           fi
 
   build-linux:
-    name: Linux Release (AppImage)
+    name: Linux Release (DEB + AppImage)
     needs: verify-gcs
     if: needs.verify-gcs.outputs.has_gcs == 'true'
     runs-on: ubuntu-24.04
@@ -168,26 +168,27 @@ jobs:
             -DQGC_BUILD_TESTING=OFF \
             -DQGC_STABLE_BUILD=ON \
             -DQGC_CREATE_APPIMAGE=ON \
+            -DQGC_CPACK_GENERATOR=DEB \
             -DQGC_USE_CACHE=ON
 
       - name: Compile QGroundControl
         run: |
           cmake --build build --parallel "$(nproc)"
 
-      - name: Package AppImage
+      - name: Package AppImage and DEB
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
           cmake --install build --config Release
-          ls -lh build/*.AppImage
+          cmake --build build --target qgc-package
+          ls -lh build/*.AppImage build/*.deb
 
       - name: Stage Linux release assets
         run: |
           mkdir -p dist/linux
           cp build/QGroundControl-*.AppImage dist/linux/
-          cp groundcontrol/deploy/models/install_stt_models.sh dist/linux/
-          cp groundcontrol/deploy/models/stt_models.json dist/linux/
-          chmod +x dist/linux/QGroundControl-*.AppImage dist/linux/install_stt_models.sh
+          cp build/*.deb dist/linux/
+          chmod +x dist/linux/QGroundControl-*.AppImage
 
       - name: Upload Linux release artifact
         uses: actions/upload-artifact@v4
@@ -494,10 +495,11 @@ jobs:
 
             ### Platform Installers
             - **Windows (x64):** `QGroundControl-installer-AMD64.exe` — NSIS installer with built-in **Whisper STT Models** selection page (downloads selected models from HuggingFace; warns cleanly if offline).
-            - **macOS:** `QGroundControl.dmg` — Drag `QGroundControl.app` to Applications. Double-click `Install-STT-Models.command` inside the DMG to select and download Whisper STT models from HuggingFace.
-            - **Linux (x86_64):** `QGroundControl-x86_64.AppImage` — Mark executable (`chmod +x`) and run. Use `install_stt_models.sh` (with `stt_models.json`) to interactively select and download Whisper STT models.
+            - **macOS:** `QGroundControl.dmg` — Drag `QGroundControl.app` to Applications (also includes `Install-STT-Models.command`).
+            - **Linux (x86_64):**
+              - `*.deb` — Debian/Ubuntu package (`sudo apt install ./qgroundcontrol_*.deb`); includes `qgc-install-stt-models` and app menu launcher.
+              - `QGroundControl-x86_64.AppImage` — Portable single-file binary (`chmod +x`).
 
-            ### Included Whisper STT Model Options (Optional Download)
-            - Multilingual (EN/TR): Small (`q5_1`, `fp16`), Medium (`q5_0`, `fp16`), Large v3 Turbo (`q5_0`, `fp16`), Large v3 (`q5_0`, `fp16`)
-            - Turkish Fine-Tuned: Large v3 Turkish (`q5_0`, `q8_0`)
+            ### In-App Speech Model Downloader (All Platforms)
+            Open **Application Settings → Voice Command → Download Speech Models (HuggingFace)** inside QGroundControl to browse, download with live progress (`%`), cancel, and auto-activate Whisper STT models (Multilingual EN/TR Small/Medium/Large v3/Large v3 Turbo and Turkish fine-tuned Large v3).
           files: release-assets/*

@@ -18,5 +18,6 @@
         <file alias="TrashDelete.svg">resources/TrashDelete.svg</file>
         <file alias="XDelete.svg">resources/XDelete.svg</file>
         <file alias="qgroundcontrol.ico">resources/icons/qgroundcontrol.ico</file>
+        <file alias="stt_models.json">deploy/models/stt_models.json</file>
     </qresource>
 </RCC>
