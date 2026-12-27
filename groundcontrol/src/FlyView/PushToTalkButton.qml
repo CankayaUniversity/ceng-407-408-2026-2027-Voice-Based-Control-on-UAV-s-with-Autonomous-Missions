@@ -16,9 +16,13 @@ Item {
     readonly property bool isVehicleConnected: QGroundControl.voiceCommandManager ? QGroundControl.voiceCommandManager.isVehicleConnected : false
     readonly property bool isSttModelAvailable: QGroundControl.voiceCommandManager ? QGroundControl.voiceCommandManager.isSttModelAvailable : false
     readonly property bool isReady: QGroundControl.voiceCommandManager ? QGroundControl.voiceCommandManager.isReady : false
+    readonly property int sessionState: QGroundControl.voiceCommandManager ? QGroundControl.voiceCommandManager.sessionState : VoiceCommandManager.Idle
+    readonly property bool isSessionBusy: sessionState === VoiceCommandManager.Processing
+                                          || sessionState === VoiceCommandManager.Confirming
+                                          || sessionState === VoiceCommandManager.Executing
 
     visible: isMicrophoneActive
-    enabled: isMicrophoneActive && isVehicleConnected
+    enabled: isMicrophoneActive && isVehicleConnected && !isSessionBusy
 
     readonly property bool isRecording: QGroundControl.voiceCommandManager ? QGroundControl.voiceCommandManager.isRecording : false
     readonly property string pttKey: QGroundControl.voiceCommandManager ? QGroundControl.voiceCommandManager.pushToTalkKey : "P"
@@ -34,7 +38,7 @@ Item {
             if (root.isRecording) {
                 return ScreenTools.voiceUavTheme ? qgcPal.primaryButton : qgcPal.colorRed
             }
-            if (root.isReady && mouseArea.containsMouse) {
+            if (root.isReady && !root.isSessionBusy && mouseArea.containsMouse) {
                 return qgcPal.toolStripHoverColor
             }
             return qgcPal.windowTransparent
@@ -55,7 +59,7 @@ Item {
             sourceSize.height: height
             source: "qrc:/InstrumentValueIcons/mic.svg"
             color: root.isRecording ? (ScreenTools.voiceUavTheme ? qgcPal.primaryButtonText : "white") : qgcPal.text
-            opacity: root.isReady || (ScreenTools.voiceUavTheme && root.isRecording) ? 1.0 : 0.4
+            opacity: (root.isReady && !root.isSessionBusy) || (ScreenTools.voiceUavTheme && root.isRecording) ? 1.0 : 0.4
             fillMode: Image.PreserveAspectFit
             mipmap: true
             smooth: true

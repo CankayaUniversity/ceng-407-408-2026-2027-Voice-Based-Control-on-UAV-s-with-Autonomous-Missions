@@ -438,8 +438,8 @@ bool VoiceCommandManager::keepNluModelInMemory() const
 
 bool VoiceCommandManager::startRecording()
 {
-    if (_isRecognitionTestActive || _sessionState == SessionState::Confirming ||
-        _sessionState == SessionState::Executing) {
+    if (_isRecognitionTestActive || _sessionState == SessionState::Processing ||
+        _sessionState == SessionState::Confirming || _sessionState == SessionState::Executing) {
         return false;
     }
 
