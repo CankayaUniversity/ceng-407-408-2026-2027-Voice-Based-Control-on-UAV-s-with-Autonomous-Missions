@@ -98,6 +98,11 @@
             "icon": "qrc:/InstrumentValueIcons/mic.svg"
         },
         {
+            "name": "Model Downloads",
+            "qml": "ModelDownloadSettings.qml",
+            "icon": "qrc:/InstrumentValueIcons/cloud.svg"
+        },
+        {
             "divider": true
         },
         {

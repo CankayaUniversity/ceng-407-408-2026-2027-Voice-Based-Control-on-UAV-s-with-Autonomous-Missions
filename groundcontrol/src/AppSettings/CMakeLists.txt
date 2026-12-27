@@ -75,6 +75,7 @@ qt_add_qml_module(AppSettingsModule
         SigningKeyManager.qml
         MockLink.qml
         MockLinkSettings.qml
+        ModelDownloadSettings.qml
         NmeaGpsSettings.qml
         NtripConnectionSettings.qml
         NtripMountpointBrowser.qml

@@ -16,6 +16,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         NluParserInfrastructureTest.h
         SttEngineTest.cc
         SttEngineTest.h
+        SttModelDownloaderTest.cc
+        SttModelDownloaderTest.h
         VoiceCommandInterfaceTest.cc
         VoiceCommandInterfaceTest.h
         VoiceCommandLayersTest.cc
@@ -29,6 +31,7 @@ target_sources(${CMAKE_PROJECT_NAME}
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_qgc_test(SttEngineTest LABELS Unit Utilities)
+add_qgc_test(SttModelDownloaderTest LABELS Unit Utilities)
 add_qgc_test(MissionIntentTest LABELS Unit Utilities)
 add_qgc_test(GoalExpanderTest LABELS Unit Utilities)
 add_qgc_test(DeterministicMatcherTest LABELS Unit Utilities)

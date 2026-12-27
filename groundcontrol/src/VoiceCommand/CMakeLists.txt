@@ -57,6 +57,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         STT/SpeechToTextInterface.h
         STT/SttEngineFactory.cc
         STT/SttEngineFactory.h
+        STT/SttModelDownloader.cc
+        STT/SttModelDownloader.h
         STT/SttModelManager.cc
         STT/SttModelManager.h
         STT/SttModelResolver.cc
