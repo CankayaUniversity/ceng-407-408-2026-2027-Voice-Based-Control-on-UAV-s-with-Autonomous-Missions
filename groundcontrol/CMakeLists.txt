@@ -175,7 +175,7 @@ endif()
 # Vulkan Headers (needed by Qt on Windows when Vulkan SDK is not installed)
 # ============================================================================
 if(WIN32 AND NOT TARGET Vulkan::Headers)
-    find_package(Vulkan QUIET COMPONENTS Headers)
+    find_package(Vulkan QUIET)
     if(NOT Vulkan_FOUND)
         CPMAddPackage(
             NAME VulkanHeaders
