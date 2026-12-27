@@ -2,6 +2,7 @@
 
 #include <QtCore/QByteArray>
 #include <QtCore/QLoggingCategory>
+#include <vector>
 
 #include "SpeechToTextInterface.h"
 
@@ -14,6 +15,14 @@ Q_DECLARE_LOGGING_CATEGORY(WhisperEngineLog)
 class WhisperEngine final : public SpeechToTextInterface
 {
 public:
+    struct Segment
+    {
+        QString text;
+        float noSpeechProbability = 0.0f;
+        double tokenProbabilitySum = 0.0;
+        int tokenCount = 0;
+    };
+
     WhisperEngine();
     ~WhisperEngine() override;
 
@@ -31,6 +40,10 @@ public:
     /// Converts canonical 16 kHz Mono Int16 PCM bytes to normalized [-1.0f, 1.0f] float samples.
     static bool convertPcm16ToFloat(const QByteArray& pcm16kMono, std::vector<float>& outSamples,
                                     QString* errorOut = nullptr);
+
+    /// Applies the same language-aware segment rejection and confidence aggregation as transcribe(), without a model.
+    static SttResult resultFromSegments(const std::vector<Segment>& segments,
+                                        const QString& language = QStringLiteral("en"));
 
 private:
     whisper_context* _ctx = nullptr;

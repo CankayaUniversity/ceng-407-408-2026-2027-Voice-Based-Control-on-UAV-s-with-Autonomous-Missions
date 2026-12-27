@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=QGroundControl STT Model Installer
+Comment=Download offline Whisper speech-to-text models for QGroundControl from HuggingFace
+Exec=qgc-install-stt-models
+Icon=QGroundControl
+Terminal=false
+Categories=Utility;
+StartupNotify=false

@@ -80,6 +80,7 @@ jobs:
         with:
           key: ${{ runner.os }}-ccache-${{ github.workflow }}
           max-size: 3G
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/gcs/master' }}
 
       - name: Restore Qt Cache
         id: cache-qt
@@ -174,6 +175,7 @@ jobs:
         with:
           key: ${{ runner.os }}-ccache-${{ github.workflow }}
           max-size: 3G
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/gcs/master' }}
 
       - name: Restore Qt Cache
         id: cache-qt
@@ -263,6 +265,7 @@ jobs:
         with:
           key: ${{ runner.os }}-ccache-${{ github.workflow }}
           max-size: 3G
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/gcs/master' }}
 
       - name: Restore Qt Cache
         id: cache-qt
@@ -313,3 +316,27 @@ jobs:
       - name: Compile QGroundControl
         run: |
           cmake --build build --parallel "$(sysctl -n hw.ncpu)"
+
+  prune-stale-ccache:
+    name: Prune Old ccache Entries
+    needs: [build-linux, build-windows, build-macos]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/gcs/master'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Keep only latest ccache per OS on gcs/master
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for os in Linux Windows macOS; do
+            PREFIX="ccache-${os}-ccache-${{ github.workflow }}-"
+            OLD_IDS=$(gh api -X GET --paginate "/repos/${GITHUB_REPOSITORY}/actions/caches" \
+              -f ref="refs/heads/gcs/master" \
+              -f key="${PREFIX}" \
+              --jq '.actions_caches | sort_by(.created_at) | reverse | .[1:] | .[].id')
+            for id in ${OLD_IDS}; do
+              echo "Deleting stale cache ${id} (${PREFIX})"
+              gh api -X DELETE "/repos/${GITHUB_REPOSITORY}/actions/caches/${id}" || true
+            done
+          done

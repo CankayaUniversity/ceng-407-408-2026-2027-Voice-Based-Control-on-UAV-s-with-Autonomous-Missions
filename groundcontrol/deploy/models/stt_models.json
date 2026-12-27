@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "description": "Recommended Whisper GGML STT models for QGroundControl Voice Command (multilingual EN/TR and Turkish fine-tuned).",
+  "models": [
+    {
+      "id": "whisper-small-q5_1",
+      "name": "Whisper Small (Quantized Q5_1, Multilingual EN/TR)",
+      "tier": "small",
+      "quantization": "q5_1",
+      "languages": ["en", "tr"],
+      "size_mb": 190,
+      "recommended": true,
+      "filename": "ggml-small-q5_1.bin",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin"
+    },
+    {
+      "id": "whisper-small",
+      "name": "Whisper Small (Full FP16, Multilingual EN/TR)",
+      "tier": "small",
+      "quantization": "fp16",
+      "languages": ["en", "tr"],
+      "size_mb": 488,
+      "recommended": false,
+      "filename": "ggml-small.bin",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin"
+    },
+    {
+      "id": "whisper-medium-q5_0",
+      "name": "Whisper Medium (Quantized Q5_0, Multilingual EN/TR)",
+      "tier": "medium",
+      "quantization": "q5_0",
+      "languages": ["en", "tr"],
+      "size_mb": 539,
+      "recommended": false,
+      "filename": "ggml-medium-q5_0.bin",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium-q5_0.bin"
+    },
+    {
+      "id": "whisper-medium",
+      "name": "Whisper Medium (Full FP16, Multilingual EN/TR)",
+      "tier": "medium",
+      "quantization": "fp16",
+      "languages": ["en", "tr"],
+      "size_mb": 1534,
+      "recommended": false,
+      "filename": "ggml-medium.bin",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium.bin"
+    },
+    {
+      "id": "whisper-large-v3-turbo-q5_0",
+      "name": "Whisper Large v3 Turbo (Quantized Q5_0, Multilingual EN/TR)",
+      "tier": "large",
+      "quantization": "q5_0",
+      "languages": ["en", "tr"],
+      "size_mb": 574,
+      "recommended": false,
+      "filename": "ggml-large-v3-turbo-q5_0.bin",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin"
+    },
+    {
+      "id": "whisper-large-v3-turbo",
+      "name": "Whisper Large v3 Turbo (Full FP16, Multilingual EN/TR)",
+      "tier": "large",
+      "quantization": "fp16",
+      "languages": ["en", "tr"],
+      "size_mb": 1625,
+      "recommended": false,
+      "filename": "ggml-large-v3-turbo.bin",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin"
+    },
+    {
+      "id": "whisper-large-v3-q5_0",
+      "name": "Whisper Large v3 (Quantized Q5_0, Multilingual EN/TR)",
+      "tier": "large",
+      "quantization": "q5_0",
+      "languages": ["en", "tr"],
+      "size_mb": 1081,
+      "recommended": false,
+      "filename": "ggml-large-v3-q5_0.bin",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin"
+    },
+    {
+      "id": "whisper-large-v3",
+      "name": "Whisper Large v3 (Full FP16, Multilingual EN/TR)",
+      "tier": "large",
+      "quantization": "fp16",
+      "languages": ["en", "tr"],
+      "size_mb": 3095,
+      "recommended": false,
+      "filename": "ggml-large-v3.bin",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin"
+    },
+    {
+      "id": "whisper-large-v3-turkish-q5_0",
+      "name": "Whisper Large v3 Turkish (Quantized Q5_0, TR)",
+      "tier": "large",
+      "quantization": "q5_0",
+      "languages": ["tr"],
+      "size_mb": 1081,
+      "recommended": false,
+      "filename": "ggml-whisper-large-v3-turkish-general-q5_0.bin",
+      "url": "https://huggingface.co/JoaoZaokk/whisper-large-v3-turkish-general-ggml/resolve/main/ggml-whisper-large-v3-turkish-general-q5_0.bin"
+    },
+    {
+      "id": "whisper-large-v3-turkish-q8_0",
+      "name": "Whisper Large v3 Turkish (Quantized Q8_0, TR)",
+      "tier": "large",
+      "quantization": "q8_0",
+      "languages": ["tr"],
+      "size_mb": 1657,
+      "recommended": false,
+      "filename": "ggml-whisper-large-v3-turkish-general-q8_0.bin",
+      "url": "https://huggingface.co/JoaoZaokk/whisper-large-v3-turkish-general-ggml/resolve/main/ggml-whisper-large-v3-turkish-general-q8_0.bin"
+    }
+  ]
+}

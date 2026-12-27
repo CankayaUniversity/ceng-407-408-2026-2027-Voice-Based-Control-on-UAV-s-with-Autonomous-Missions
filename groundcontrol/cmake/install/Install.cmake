@@ -156,6 +156,25 @@ elseif(LINUX)
         FILES "${CMAKE_BINARY_DIR}/${QGC_PACKAGE_NAME}.appdata.xml"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/metainfo/"
     )
+    if(EXISTS "${CMAKE_SOURCE_DIR}/deploy/models/install_stt_models.sh")
+        install(
+            PROGRAMS "${CMAKE_SOURCE_DIR}/deploy/models/install_stt_models.sh"
+            DESTINATION "${CMAKE_INSTALL_BINDIR}"
+            RENAME qgc-install-stt-models
+        )
+    endif()
+    if(EXISTS "${CMAKE_SOURCE_DIR}/deploy/models/stt_models.json")
+        install(
+            FILES "${CMAKE_SOURCE_DIR}/deploy/models/stt_models.json"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/qgroundcontrol/models"
+        )
+    endif()
+    if(EXISTS "${CMAKE_SOURCE_DIR}/deploy/linux/qgc-stt-models.desktop")
+        install(
+            FILES "${CMAKE_SOURCE_DIR}/deploy/linux/qgc-stt-models.desktop"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
+        )
+    endif()
     configure_file(
         "${QGC_APPIMAGE_APPRUN_PATH}"
         "${CMAKE_BINARY_DIR}/AppRun"
@@ -269,7 +288,10 @@ elseif(MACOS)
         set(CREATE_DMG_PROGRAM "${create-dmg_SOURCE_DIR}/create-dmg")
     endif()
 
-    install(CODE "set(CREATE_DMG_PROGRAM \"${CREATE_DMG_PROGRAM}\")")
+    install(CODE "
+        set(CREATE_DMG_PROGRAM \"${CREATE_DMG_PROGRAM}\")
+        set(QGC_DEPLOY_MODELS_DIR \"${CMAKE_SOURCE_DIR}/deploy/models\")
+    ")
     install(SCRIPT "${CMAKE_SOURCE_DIR}/cmake/install/CreateMacDMG.cmake")
 endif()
 

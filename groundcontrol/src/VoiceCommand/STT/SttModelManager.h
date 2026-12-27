@@ -7,6 +7,7 @@
 #include <QtCore/QStringList>
 #include <QtQmlIntegration/QtQmlIntegration>
 
+#include "SttModelDownloader.h"
 #include "SttModelResolver.h"
 
 class Fact;
@@ -26,6 +27,7 @@ class SttModelManager : public QObject
     Q_PROPERTY(
         int selectedModelIndex READ selectedModelIndex WRITE setSelectedModelIndex NOTIFY selectedModelIndexChanged)
     Q_PROPERTY(bool isModelAvailable READ isModelAvailable NOTIFY isModelAvailableChanged)
+    Q_PROPERTY(SttModelDownloader* downloader READ downloader CONSTANT)
 
 public:
     explicit SttModelManager(QObject* parent = nullptr);
@@ -50,6 +52,9 @@ public:
     /// True if the selected model has an engine in this build.
     bool isModelAvailable() const;
 
+    /// In-app Whisper STT model downloader.
+    SttModelDownloader* downloader() const { return _downloader; }
+
     /// Re-scans the model directory cascade via SttModelResolver and updates selection/availability.
     Q_INVOKABLE void refreshModels();
 
@@ -72,6 +77,7 @@ private:
     void _updateSelectedModel(const QString& requestedModel);
 
     QPointer<Fact> _selectedModelFact;
+    SttModelDownloader* _downloader = nullptr;
 
     QString _selectedModelName;
     QList<SttModelDescriptor> _discoveredModels;
