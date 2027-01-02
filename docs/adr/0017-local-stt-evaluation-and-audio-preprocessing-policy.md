@@ -16,6 +16,7 @@ Phase 1 validated the offline speech-to-text pipeline using `WhisperEngine` (`wh
      - `WhisperEngine` (`whisper.cpp` GGML — baseline, tuned beam/no-speech decoding, and UAV-domain LoRA fine-tuned `q5_0`/`q8_0` models)
      - `FasterWhisperEngine` (`CTranslate2` C++ INT8/FP16 backend)
      - `OnnxSttEngine` (`onnxruntime` / Sherpa-ONNX C++ backend supporting lightweight multilingual ASR models such as Whisper ONNX, Moonshine, SenseVoice, Parakeet, or Zipformer)
+   - Language capability discovery across all backends follows `ADR-0009`'s metadata-first cascade (`stt_manifest.json` / `manifest.json` -> format-native CTranslate2/GGML header probe -> filename/directory-name fallback) so English-only, Turkish fine-tuned, and multilingual packages are auto-selected reliably.
 4. **Disjoint Fine-Tuning Data Policy (`#171` -> `#161`)**:
    - Because Whisper LoRA fine-tuning (`#171`, `#172`) executes in Milestone #4 ahead of the Milestone #7 benchmark dataset (`#161`), `#171` must commit a deterministic utterance and speaker manifest for its training/validation corpus, and `#161` must enforce an automated zero-overlap leakage check against `#171` to prevent data leakage. Real transcription error samples observed during STT benchmarking (`#173`) may be fed downstream into `#83`'s `STT-noisy` NLU test category.
 

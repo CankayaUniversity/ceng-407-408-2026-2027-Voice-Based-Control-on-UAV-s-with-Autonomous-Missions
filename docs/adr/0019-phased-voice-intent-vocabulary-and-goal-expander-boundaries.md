@@ -14,7 +14,7 @@ Phase 1 introduced `MissionIntent` with nine single-UAV `VoiceCommandAction` val
 3. **Phase 2 Single-UAV Baseline (`#82`, `#85`, `#88`, `#95`)**:
    - **Atomic Actions** (1-to-1 pass-through in `GoalExpander`, never auto-expanded; invalid vehicle states fail `REQ-CORE-018` pre-condition checks): `Arm`, `Disarm`, `Takeoff`, `Land`, `Hold`, `ReturnToLaunch`, `ChangeAltitude`, `ChangeHeading`, `Move` (`distance` / `speed`), and `EmergencyStop`.
    - **Composite / High-Level Goals** (expanded deterministically in `GoalExpander` using `VehicleStateSnapshot`): `Orbit` and `GotoWaypoint` (Wiki: `Selected Waypoint`). When disarmed, `GoalExpander` prepends `[Arm, Takeoff(defaultAlt), <Goal>]`; when armed on the ground, `[Takeoff(defaultAlt), <Goal>]`; when airborne, `[<Goal>]`.
-   - **Standardized Parameter Keys**: `altitude`, `distance`, `direction`, `speed`, `heading` (plus top-level `targetVehicleId`).
+   - **Standardized Parameter Keys**: `altitude`, `distance` (travel distance for `Move`, orbit radius in meters for `Orbit`), `direction`, `speed`, `heading`, and `waypointNumber` (1-based mission plan waypoint index for `GotoWaypoint` and optional on `Orbit`, introduced with `#190`; plus top-level `targetVehicleId`).
    - **Zero Swarm / Tracking Coupling**: Phase 2 `GoalExpander` (`#85`) contains zero Swarm or Object Tracking logic and is structured as an extensible action-metadata / rule table for downstream phases.
 4. **Priority Follow-Up — Map & Geofence Commands**:
    - Map-drawing / coordinate commands (`Geofence`, `AddWaypoint`, `AddRestrictedArea`) are excluded from the initial Phase 2 closed DSL/GBNF baseline and prioritized as the next single-UAV voice extension.
