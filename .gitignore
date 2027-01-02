@@ -1,3 +1,7 @@
 # Graphify outputs and caches
 graphify-out/
 .graphify*
+
+# Local llm-wiki
+.wiki/
+
